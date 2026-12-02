@@ -18,6 +18,8 @@ export interface LoteForm {
   id: string
   lote: string
   capacidade: number
+  capacidadeAtual?: number
+  ilimitado?: boolean
   dataInicio: string | null
   dataFim: string | null
   viradaPorData: boolean
@@ -60,5 +62,5 @@ export interface StatusLote extends Omit<LoteForm, 'precos' | 'existente'> {
   capacidadeTotal?: number
   vendidosTotal?: number
   vagasRestantesTotal?: number
-  precos: Array<{ categoria: CategoriaLote; valor: number }>
+  precos: Array<{ categoria: CategoriaLote; valor: number; ativo?: boolean }>
 }

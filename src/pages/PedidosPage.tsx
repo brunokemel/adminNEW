@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import { adminApi } from '../api/admin'
 import { Download, Eye, Filter, RefreshCw, Search, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
@@ -91,6 +93,11 @@ export function PedidosPage() {
   const { setHeaderContext } = useOutletContext<OutletContext>()
   const initialRange = getDateRange('month')
   const [searchTerm, setSearchTerm] = useState('')
+  const [eventName, setEventName] = useState('')
+  const [startDate, setStartDate] = useState(initialRange.dataInicio)
+  const [endDate, setEndDate] = useState(initialRange.dataFim)
+  const [filterError, setFilterError] = useState('')
+  const eventsQuery = useQuery({ queryKey: ['dashboard-events'], queryFn: adminApi.getEvents })
   const [filterTeam, setFilterTeam] = useState('')
   const [shirtSize, setShirtSize] = useState('')
   const [registrationSearch, setRegistrationSearch] = useState('')
@@ -123,8 +130,16 @@ export function PedidosPage() {
   }, [searchTerm])
 
   function applyFilters() {
+    if (startDate && endDate && endDate < startDate) {
+      setFilterError('A data final deve ser igual ou posterior à inicial.')
+      return
+    }
+    setFilterError('')
     setFilters((current) => ({
       ...current,
+      nomeEvento: eventName,
+      dataInicio: startDate,
+      dataFim: endDate,
       equipe: filterTeam.trim(),
       numeroCamisa: shirtSize,
       numeroInscricao: registrationSearch.trim(),
@@ -172,6 +187,9 @@ export function PedidosPage() {
       <section className="page-heading"><div><p className="eyebrow">Inscrições</p><h1>Gerenciar pedidos</h1><p>Acompanhe inscrições, participantes, equipes e dados dos kits.</p></div></section>
 
       <section className="filter-panel orders-filters" aria-label="Filtros de pedidos">
+        <div className="field"><label htmlFor="event-filter">Evento</label><select id="event-filter" value={eventName} onChange={(e) => setEventName(e.target.value)} disabled={eventsQuery.isLoading}><option value="">Todos os eventos</option>{eventsQuery.data?.map((evento) => <option key={evento.nomeEvento} value={evento.nomeEvento}>{evento.nomeEvento}</option>)}</select>{eventsQuery.isError && <button type="button" onClick={() => void eventsQuery.refetch()}>Recarregar eventos</button>}</div>
+        <div className="field"><label htmlFor="orders-start">Data inicial</label><input id="orders-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
+        <div className="field"><label htmlFor="orders-end">Data final</label><input id="orders-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></div>
         <div className="field"><label htmlFor="search">Nome ou e-mail</label><div className="input-with-search"><Search size={18} /><input id="search" placeholder="Buscar participante..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div></div>
         <div className="field"><label htmlFor="team-filter">Equipe</label><input id="team-filter" placeholder="Nome da equipe..." value={filterTeam} onChange={(e) => setFilterTeam(e.target.value)} /></div>
         <div className="field"><label htmlFor="shirt-filter">Tamanho da camisa</label><select id="shirt-filter" value={shirtSize} onChange={(e) => setShirtSize(e.target.value)}><option value="">Todos</option>{SHIRT_SIZES.map((size) => <option key={size}>{size}</option>)}</select></div>
@@ -182,6 +200,7 @@ export function PedidosPage() {
         <button className="button button--secondary" type="button" aria-label="Atualizar pedidos" onClick={() => void refetch()} disabled={isFetching}><RefreshCw size={17} className={isFetching ? 'spin' : ''} /></button>
       </section>
 
+      {filterError && <p className="form-error" role="alert">{filterError}</p>}
       {error && <ErrorState message={error instanceof Error ? error.message : 'Falha ao carregar pedidos.'} onRetry={() => void refetch()} />}
       {isLoading ? <DashboardSkeleton /> : inscricoes.length === 0 ? (
         <div className="panel"><EmptyState title="Nenhum pedido encontrado" description="Tente alterar os filtros ou a pesquisa." /></div>
