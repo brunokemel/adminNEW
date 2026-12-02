@@ -62,6 +62,8 @@ export const adminApi = {
       body: JSON.stringify(payload),
     }),
 
+  getEventConfiguration: () => apiFetch<{ lotes: StatusLote[] }>('/admin/eventos/lotes'),
+
   getLotStatus: (nomeEvento?: string) =>
     apiFetch<{ lotes: StatusLote[] }>(
       '/lotes/status',

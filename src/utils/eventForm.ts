@@ -10,6 +10,8 @@ export function criarNovoLote(): LoteForm {
     id: '',
     lote: '',
     capacidade: 1,
+    capacidadeAtual: 0,
+    ilimitado: false,
     dataInicio: null,
     dataFim: null,
     viradaPorData: true,
@@ -17,7 +19,7 @@ export function criarNovoLote(): LoteForm {
     ativo: true,
     grupoCapacidade: null,
     capacidadeGrupo: null,
-    precos: CATEGORIAS_LOTE.map((categoria) => ({ categoria, valor: 0, ativo: true })),
+    precos: CATEGORIAS_LOTE.map((categoria) => ({ categoria, valor: 0, ativo: categoria === "MASCULINO" || categoria === "FEMININO" })),
   }
 }
 
@@ -60,10 +62,12 @@ export function prepararCadastro(
     lotes: lotes.map((lote) => ({
       id: lote.id.trim(),
       lote: lote.lote.trim(),
-      capacidade: Number(lote.capacidade),
+      capacidade: lote.ilimitado ? Number.MAX_SAFE_INTEGER : Number(lote.capacidade),
+      capacidadeAtual: Number(lote.capacidadeAtual ?? 0),
+      ilimitado: Boolean(lote.ilimitado),
       ativo: lote.ativo,
       viradaPorData: lote.viradaPorData,
-      viradaPorCapacidade: lote.viradaPorCapacidade,
+      viradaPorCapacidade: lote.ilimitado ? false : lote.viradaPorCapacidade,
       grupoCapacidade: lote.grupoCapacidade?.trim() || null,
       capacidadeGrupo: lote.grupoCapacidade ? Number(lote.capacidadeGrupo) : null,
       dataInicio: dataLocalParaIso(lote.dataInicio),
@@ -95,6 +99,9 @@ export function validarCadastro(payload: CadastroEventoLotes) {
 
     if (!Number.isInteger(lote.capacidade) || lote.capacidade <= 0) {
       throw new Error(`A capacidade do lote ${lote.lote} deve ser um inteiro maior que zero.`)
+    }
+    if (!Number.isSafeInteger(lote.capacidadeAtual) || Number(lote.capacidadeAtual) < 0) {
+      throw new Error(`O contador inicial de ${lote.lote} deve ser um inteiro maior ou igual a zero.`)
     }
     if (lote.dataInicio && lote.dataFim && new Date(lote.dataFim) <= new Date(lote.dataInicio)) {
       throw new Error(`A data final do lote ${lote.lote} deve ser posterior à inicial.`)
@@ -131,6 +138,8 @@ export function statusParaLote(status: StatusLote): LoteForm {
     id: status.id,
     lote: status.lote,
     capacidade: status.capacidade,
+    capacidadeAtual: status.capacidadeAtual ?? status.vendidos,
+    ilimitado: status.capacidade >= Number.MAX_SAFE_INTEGER,
     dataInicio: isoParaDataLocal(status.dataInicio),
     dataFim: isoParaDataLocal(status.dataFim),
     viradaPorData: status.viradaPorData,
@@ -140,7 +149,7 @@ export function statusParaLote(status: StatusLote): LoteForm {
     capacidadeGrupo: status.capacidadeGrupo,
     precos: CATEGORIAS_LOTE.map((categoria) => {
       const preco = status.precos.find((item) => item.categoria === categoria)
-      return { categoria, valor: preco?.valor ?? 0, ativo: Boolean(preco) }
+      return { categoria, valor: preco?.valor ?? 0, ativo: preco?.ativo ?? Boolean(preco) }
     }),
     existente: true,
   }

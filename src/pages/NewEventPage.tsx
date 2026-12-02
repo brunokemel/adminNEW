@@ -40,10 +40,11 @@ export function NewEventPage() {
   const [erro, setErro] = useState('')
   const [sucesso, setSucesso] = useState('')
   const [confirmando, setConfirmando] = useState(false)
+  const [jsonCadastro, setJsonCadastro] = useState('')
 
   const statusQuery = useQuery({
-    queryKey: ['lot-status'],
-    queryFn: () => adminApi.getLotStatus(),
+    queryKey: ['event-configuration'],
+    queryFn: () => adminApi.getEventConfiguration(),
     staleTime: 5_000,
   })
 
@@ -56,6 +57,7 @@ export function NewEventPage() {
     mutationFn: adminApi.createEventLot,
     onSuccess: async (resposta) => {
       setConfirmando(false)
+      setLotes((atuais) => atuais.map((lote) => ({ ...lote, existente: true })))
       setSucesso(
         resposta.lotesSalvos?.length
           ? `${resposta.message}: ${resposta.lotesSalvos.map((lote) => lote.id).join(', ')}`
@@ -63,6 +65,7 @@ export function NewEventPage() {
       )
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['lot-status'] }),
+        queryClient.invalidateQueries({ queryKey: ['event-configuration'] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard-events'] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] }),
       ])
@@ -197,6 +200,7 @@ export function NewEventPage() {
               setAbertos(new Set([0]))
               setErro('')
               setSucesso('')
+              setJsonCadastro('')
             }}
           >
             <Plus size={17} />Novo evento
@@ -259,7 +263,7 @@ export function NewEventPage() {
                         </div>
                         <div className="field">
                           <label htmlFor={`capacity-${index}`}>Capacidade</label>
-                          <input id={`capacity-${index}`} type="number" min="1" step="1" value={lote.capacidade} onChange={(e) => atualizarLote(index, { capacidade: Number(e.target.value) })} required />
+                          <input id={`capacity-${index}`} disabled={lote.ilimitado} type="number" min="1" step="1" value={lote.ilimitado ? '' : lote.capacidade} onChange={(e) => atualizarLote(index, { capacidade: Number(e.target.value) })} required />
                         </div>
                         <div className="field">
                           <label htmlFor={`start-${index}`}>Início das vendas</label>
@@ -272,9 +276,10 @@ export function NewEventPage() {
                       </div>
 
                       <div className="switch-grid">
+                        <Switch label="Vagas ilimitadas" checked={Boolean(lote.ilimitado)} onChange={(ilimitado) => atualizarLote(index, { ilimitado, viradaPorCapacidade: !ilimitado })} />
                         <Switch label="Lote ativo" checked={lote.ativo} onChange={(ativo) => atualizarLote(index, { ativo })} />
                         <Switch label="Controlar por data" checked={lote.viradaPorData} onChange={(viradaPorData) => atualizarLote(index, { viradaPorData })} />
-                        <Switch label="Controlar por capacidade" checked={lote.viradaPorCapacidade} onChange={(viradaPorCapacidade) => atualizarLote(index, { viradaPorCapacidade })} />
+                        <Switch label="Controlar por capacidade" checked={lote.viradaPorCapacidade} onChange={(viradaPorCapacidade) => atualizarLote(index, { viradaPorCapacidade, ilimitado: viradaPorCapacidade ? false : lote.ilimitado })} />
                         <Switch
                           label="Compartilhar capacidade"
                           checked={compartilhar}
@@ -285,6 +290,8 @@ export function NewEventPage() {
                         />
                       </div>
 
+                      {lote.ilimitado && <p>Sem limite individual de vagas. Se houver grupo compartilhado, o limite do grupo continua valendo.</p>}
+                      <p>Datas no fuso do seu dispositivo: {Intl.DateTimeFormat().resolvedOptions().timeZone}. Deixe em branco para não definir início ou fim.</p>
                       {compartilhar && (
                         <div className="shared-fields">
                           <div className="field">
@@ -315,6 +322,17 @@ export function NewEventPage() {
             })}
           </div>
 
+          <div className="form-actions">
+            <button className="button button--secondary" type="button" onClick={() => {
+              try { setJsonCadastro(JSON.stringify(preparar(), null, 2)); setErro('') }
+              catch (error) { setErro(error instanceof Error ? error.message : 'Revise o cadastro.') }
+            }}>Revisar JSON e IDs do cadastro</button>
+          </div>
+          {jsonCadastro && <div className="field"><label htmlFor="registration-json">Cadastro para integração</label><textarea id="registration-json" rows={12} readOnly value={jsonCadastro} /><button className="button button--secondary" type="button" onClick={async () => {
+            try { await navigator.clipboard.writeText(jsonCadastro); setSucesso('JSON copiado.') }
+            catch { setErro('Selecione o JSON e copie manualmente.') }
+          }}><Copy size={16} />Copiar JSON</button></div>}
+          <p>Use o nome exato do evento e os IDs dos lotes no card do site. A API de cadastro não configura taxa de serviço, imagens, regulamento, local, horário ou kits.</p>
           {erro && <p className="form-error" role="alert">{erro}</p>}
           {sucesso && <p className="form-success" role="status"><CheckCircle2 size={18} />{sucesso}</p>}
           <div className="form-actions">
