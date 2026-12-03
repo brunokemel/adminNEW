@@ -106,6 +106,13 @@ export const adminApi = {
         .replace(/[^a-z0-9]+/gi, '-')}.pdf`,
     ),
 
+  getOrderDetail: (id: string | number) => apiFetch<Record<string, unknown>>(`/admin/pedidos/${encodeURIComponent(String(id))}`),
+
+  deleteTestOrder: (id: string | number, confirmation: { codigoPedido: string; nomeEvento: string; lote: string; confirmacao: string }) =>
+    apiFetch<{ success: boolean; message: string }>(`/admin/pedidos/${encodeURIComponent(String(id))}/teste`, {
+      method: 'DELETE', body: JSON.stringify(confirmation),
+    }),
+
   getInscricoes: async (filters: DashboardFilters) => {
     const payload = await apiFetch<unknown>('/admin/inscricoes', {}, { ...filters })
     if (Array.isArray(payload)) {

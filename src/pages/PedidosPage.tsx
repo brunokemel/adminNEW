@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '../api/admin'
 import { Download, Eye, Filter, RefreshCw, Search, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -6,7 +6,7 @@ import { useOutletContext } from 'react-router-dom'
 import type { HeaderContext } from '../components/AppShell'
 import { DashboardSkeleton, EmptyState, ErrorState } from '../components/States'
 import { usePedidosPage } from '../hooks/useInscricoes'
-import type { DashboardFilters, Inscricao } from '../types/dashboard'
+import type { DashboardFilters, Inscricao, PeriodPreset } from '../types/dashboard'
 import { getDateRange } from '../utils/dates'
 import { formatCurrency, formatInteger } from '../utils/formatters'
 import {
@@ -30,7 +30,27 @@ function csvCell(value: unknown) {
   return `"${safe.replaceAll('"', '""')}"`
 }
 
+const ORDER_LABELS: Record<string, string> = {
+  id: 'ID do pedido', codigoPedido: 'Código do pedido', nomeEvento: 'Evento', lote: 'Lote', status: 'Status', nomePessoa: 'Participante', cpf: 'CPF', contato: 'Contato', email: 'E-mail', distancia: 'Distância', valorIngresso: 'Valor da inscrição', total: 'Total', codigoCupom: 'Cupom', descontoCupom: 'Desconto', nomeNaCamisa: 'Nome na camisa', dataNascimento: 'Data de nascimento', corCamisa: 'Cor da camisa', equipe: 'Equipe', categoria: 'Categoria', numeroCamisa: 'Tamanho da camisa', numeroInscricao: 'Nº inscrição', idPagamento: 'ID do pagamento', idPreferencia: 'ID da preferência', referenciaExterna: 'Referência externa', criadoEm: 'Criado em', atualizadoEm: 'Atualizado em', comprovanteEnviadoEm: 'Comprovante enviado em', comprovanteReservadoEm: 'Comprovante reservado em', itens: 'Itens', pagamentos: 'Pagamentos', solicitacoesReembolso: 'Solicitações de reembolso',
+}
+
 function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClose: () => void }) {
+  const queryClient = useQueryClient()
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [code, setCode] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
+  const detail = useQuery({ queryKey: ['order-detail', inscricao.id], queryFn: () => adminApi.getOrderDetail(inscricao.id), staleTime: 0 })
+  const order = detail.data
+  const deleteOrder = useMutation({
+    mutationFn: () => adminApi.deleteTestOrder(inscricao.id, {
+      codigoPedido: code, nomeEvento: String(order?.nomeEvento ?? ''), lote: String(order?.lote ?? ''), confirmacao: confirmed ? 'EXCLUIR TESTE' : '',
+    }),
+    onSuccess: async () => {
+      await Promise.all(['pedidos-page', 'inscricoes', 'dashboard-summary', 'dashboard-events', 'lot-status', 'event-configuration'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
+      onClose()
+    },
+  })
+  const close = () => { if (!deleteOrder.isPending) onClose() }
   const contact = hasApiField(inscricao, 'contato')
     ? text(inscricao.contato, 'Não informado')
     : hasApiField(inscricao, 'telefone')
@@ -67,14 +87,14 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
   ]
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+    <div className="modal-backdrop" role="presentation" onMouseDown={close}>
       <section className="participant-modal" role="dialog" aria-modal="true" aria-labelledby="participant-title" onMouseDown={(event) => event.stopPropagation()}>
         <header className="participant-modal__header">
           <div>
             <p className="eyebrow">Pedido #{inscricao.id}</p>
             <h2 id="participant-title">Dados do participante</h2>
           </div>
-          <button className="icon-button" type="button" aria-label="Fechar detalhes" onClick={onClose}><X size={19} /></button>
+          <button className="icon-button" type="button" aria-label="Fechar detalhes" onClick={close} disabled={deleteOrder.isPending}><X size={19} /></button>
         </header>
         <dl className="participant-details">
           {fields.map(([label, value]) => (
@@ -84,6 +104,26 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
             </div>
           ))}
         </dl>
+        {detail.isLoading && <p role="status">Carregando compra completa...</p>}
+        {detail.isError && <ErrorState message="Não foi possível carregar a compra completa." onRetry={() => void detail.refetch()} />}
+        {order && <>
+          <h3>Compra completa</h3>
+          <dl className="participant-details">
+            {Object.entries(order).filter(([, value]) => !Array.isArray(value)).map(([key, value]) => <div key={key}><dt>{ORDER_LABELS[key] ?? key}</dt><dd>{value === null ? 'Não informado' : ['valorIngresso', 'total', 'descontoCupom'].includes(key) ? formatCurrency(Number(value)) : key.endsWith('Em') ? new Date(String(value)).toLocaleString('pt-BR') : String(value)}</dd></div>)}
+          </dl>
+          {['itens', 'pagamentos', 'solicitacoesReembolso'].map((key) => <details key={key}><summary>{ORDER_LABELS[key]} ({Array.isArray(order[key]) ? order[key].length : 0})</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(order[key], null, 2)}</pre></details>)}
+          <button className="button button--secondary" type="button" onClick={() => setDeleteOpen(!deleteOpen)} disabled={deleteOrder.isPending}>Excluir pedido de teste</button>
+          {deleteOpen && <section aria-label="Confirmação de exclusão">
+            <h3>Excluir permanentemente este pedido?</h3>
+            <p><strong>{String(order.nomeEvento)} · {String(order.lote)} · Pedido {String(order.codigoPedido ?? '')}</strong></p>
+            <p>Participante: {String(order.nomePessoa)} · {String(order.email ?? '')} · Total: {formatCurrency(Number(order.total))}</p>
+            <p>Remove o pedido, itens, registros de pagamento e solicitações de reembolso vinculadas. Não estorna o pagamento no Mercado Pago.</p>
+            <div className="field"><label htmlFor="delete-test-code">Digite o código do pedido para confirmar</label><input id="delete-test-code" value={code} onChange={(e) => setCode(e.target.value)} disabled={deleteOrder.isPending} autoComplete="off" /></div>
+            <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} disabled={deleteOrder.isPending} />Confirmo que esta compra é um teste e quero excluí-la permanentemente.</label>
+            {deleteOrder.isError && <p className="form-error" role="alert">{deleteOrder.error.message}</p>}
+            <button className="button button--primary" type="button" disabled={deleteOrder.isPending || !confirmed || !order.codigoPedido || code !== order.codigoPedido} onClick={() => deleteOrder.mutate()}>{deleteOrder.isPending ? 'Excluindo...' : 'Confirmar exclusão do teste'}</button>
+          </section>}
+        </>}
       </section>
     </div>
   )
@@ -93,6 +133,7 @@ export function PedidosPage() {
   const { setHeaderContext } = useOutletContext<OutletContext>()
   const initialRange = getDateRange('month')
   const [searchTerm, setSearchTerm] = useState('')
+  const [period, setPeriod] = useState<PeriodPreset>('month')
   const [eventName, setEventName] = useState('')
   const [startDate, setStartDate] = useState(initialRange.dataInicio)
   const [endDate, setEndDate] = useState(initialRange.dataFim)
@@ -186,10 +227,36 @@ export function PedidosPage() {
     <>
       <section className="page-heading"><div><p className="eyebrow">Inscrições</p><h1>Gerenciar pedidos</h1><p>Acompanhe inscrições, participantes, equipes e dados dos kits.</p></div></section>
 
+      <section className="filter-panel" aria-label="Evento e período dos pedidos">
+        <div className="field field--event">
+          <label htmlFor="orders-event">Evento</label>
+          <select id="orders-event" value={eventName} disabled={eventsQuery.isLoading} onChange={(event) => {
+            setEventName(event.target.value)
+            setSelected(null)
+            setFilters((current) => ({ ...current, nomeEvento: event.target.value, pagina: 1 }))
+          }}>
+            <option value="">Todos os eventos</option>
+            {(eventsQuery.data ?? []).map((event) => <option value={event.nomeEvento} key={event.nomeEvento}>{event.nomeEvento}</option>)}
+          </select>
+          {eventsQuery.isError && <button type="button" onClick={() => void eventsQuery.refetch()}>Recarregar eventos</button>}
+        </div>
+        <div className="field field--period">
+          <span className="field__label">Período</span>
+          <div className="segmented-control">
+            {([['today', 'Hoje'], ['7days', '7 dias'], ['month', 'Mês atual'], ['custom', 'Personalizado']] as const).map(([value, label]) => <button type="button" key={value} className={period === value ? 'is-active' : ''} onClick={() => {
+              setPeriod(value)
+              if (value !== 'custom') { const range = getDateRange(value); setStartDate(range.dataInicio); setEndDate(range.dataFim) }
+            }}>{label}</button>)}
+          </div>
+        </div>
+        {period === 'custom' && <>
+          <div className="field"><label htmlFor="orders-start">Data inicial</label><input id="orders-start" type="date" value={startDate} max={endDate || undefined} onChange={(e) => setStartDate(e.target.value)} /></div>
+          <div className="field"><label htmlFor="orders-end">Data final</label><input id="orders-end" type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} /></div>
+        </>}
+        <button className="button button--primary filter-panel__submit" type="button" onClick={applyFilters}><RefreshCw size={17} />Atualizar</button>
+      </section>
+
       <section className="filter-panel orders-filters" aria-label="Filtros de pedidos">
-        <div className="field"><label htmlFor="event-filter">Evento</label><select id="event-filter" value={eventName} onChange={(e) => setEventName(e.target.value)} disabled={eventsQuery.isLoading}><option value="">Todos os eventos</option>{eventsQuery.data?.map((evento) => <option key={evento.nomeEvento} value={evento.nomeEvento}>{evento.nomeEvento}</option>)}</select>{eventsQuery.isError && <button type="button" onClick={() => void eventsQuery.refetch()}>Recarregar eventos</button>}</div>
-        <div className="field"><label htmlFor="orders-start">Data inicial</label><input id="orders-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></div>
-        <div className="field"><label htmlFor="orders-end">Data final</label><input id="orders-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></div>
         <div className="field"><label htmlFor="search">Nome ou e-mail</label><div className="input-with-search"><Search size={18} /><input id="search" placeholder="Buscar participante..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div></div>
         <div className="field"><label htmlFor="team-filter">Equipe</label><input id="team-filter" placeholder="Nome da equipe..." value={filterTeam} onChange={(e) => setFilterTeam(e.target.value)} /></div>
         <div className="field"><label htmlFor="shirt-filter">Tamanho da camisa</label><select id="shirt-filter" value={shirtSize} onChange={(e) => setShirtSize(e.target.value)}><option value="">Todos</option>{SHIRT_SIZES.map((size) => <option key={size}>{size}</option>)}</select></div>

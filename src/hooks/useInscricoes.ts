@@ -16,7 +16,6 @@ export function usePedidosPage(filters: DashboardFilters) {
   return useQuery({
     queryKey: ['pedidos-page', filters],
     queryFn: () => adminApi.getInscricoes(filters),
-    placeholderData: (previous) => previous,
     staleTime: 30_000,
   })
 }
