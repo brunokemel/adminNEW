@@ -65,6 +65,13 @@ export function AppShell() {
               Pedidos
             </NavLink>
             <NavLink
+              to="/balanco-mensal"
+              className={({ isActive }) => (isActive ? 'active' : undefined)}
+              onClick={() => setMenuOpen(false)}
+            >
+              Balanço mensal
+            </NavLink>
+            <NavLink
               to="/reembolsos"
               className={({ isActive }) => (isActive ? 'active' : undefined)}
               onClick={() => setMenuOpen(false)}

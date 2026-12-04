@@ -38,15 +38,16 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
   const queryClient = useQueryClient()
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [code, setCode] = useState('')
+  const [deletePhrase, setDeletePhrase] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   const detail = useQuery({ queryKey: ['order-detail', inscricao.id], queryFn: () => adminApi.getOrderDetail(inscricao.id), staleTime: 0 })
   const order = detail.data
   const deleteOrder = useMutation({
     mutationFn: () => adminApi.deleteTestOrder(inscricao.id, {
-      codigoPedido: code, nomeEvento: String(order?.nomeEvento ?? ''), lote: String(order?.lote ?? ''), confirmacao: confirmed ? 'EXCLUIR TESTE' : '',
+      codigoPedido: code, nomeEvento: String(order?.nomeEvento ?? ''), lote: String(order?.lote ?? ''), confirmacao: confirmed ? 'EXCLUIR TESTE' : '', fraseConfirmacao: deletePhrase,
     }),
     onSuccess: async () => {
-      await Promise.all(['pedidos-page', 'inscricoes', 'dashboard-summary', 'dashboard-events', 'lot-status', 'event-configuration'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
+      await Promise.all(['pedidos-page', 'inscricoes', 'dashboard-summary', 'dashboard-events', 'lot-status', 'event-configuration', 'monthly-balance'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
       onClose()
     },
   })
@@ -112,16 +113,17 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
             {Object.entries(order).filter(([, value]) => !Array.isArray(value)).map(([key, value]) => <div key={key}><dt>{ORDER_LABELS[key] ?? key}</dt><dd>{value === null ? 'Não informado' : ['valorIngresso', 'total', 'descontoCupom'].includes(key) ? formatCurrency(Number(value)) : key.endsWith('Em') ? new Date(String(value)).toLocaleString('pt-BR') : String(value)}</dd></div>)}
           </dl>
           {['itens', 'pagamentos', 'solicitacoesReembolso'].map((key) => <details key={key}><summary>{ORDER_LABELS[key]} ({Array.isArray(order[key]) ? order[key].length : 0})</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(order[key], null, 2)}</pre></details>)}
-          <button className="button button--secondary" type="button" onClick={() => setDeleteOpen(!deleteOpen)} disabled={deleteOrder.isPending}>Excluir pedido de teste</button>
+          <button className="button button--secondary" type="button" onClick={() => { setDeleteOpen(!deleteOpen); setCode(''); setDeletePhrase(''); setConfirmed(false); deleteOrder.reset() }} disabled={deleteOrder.isPending}>Excluir pedido de teste</button>
           {deleteOpen && <section aria-label="Confirmação de exclusão">
             <h3>Excluir permanentemente este pedido?</h3>
             <p><strong>{String(order.nomeEvento)} · {String(order.lote)} · Pedido {String(order.codigoPedido ?? '')}</strong></p>
             <p>Participante: {String(order.nomePessoa)} · {String(order.email ?? '')} · Total: {formatCurrency(Number(order.total))}</p>
             <p>Remove o pedido, itens, registros de pagamento e solicitações de reembolso vinculadas. Não estorna o pagamento no Mercado Pago.</p>
             <div className="field"><label htmlFor="delete-test-code">Digite o código do pedido para confirmar</label><input id="delete-test-code" value={code} onChange={(e) => setCode(e.target.value)} disabled={deleteOrder.isPending} autoComplete="off" /></div>
+            <div className="field"><label htmlFor="delete-test-phrase">Digite exatamente excluir pedido para liberar a exclusão</label><input id="delete-test-phrase" value={deletePhrase} onChange={(e) => setDeletePhrase(e.target.value)} disabled={deleteOrder.isPending} autoComplete="off" spellCheck={false} autoCapitalize="none" /></div>
             <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} disabled={deleteOrder.isPending} />Confirmo que esta compra é um teste e quero excluí-la permanentemente.</label>
             {deleteOrder.isError && <p className="form-error" role="alert">{deleteOrder.error.message}</p>}
-            <button className="button button--primary" type="button" disabled={deleteOrder.isPending || !confirmed || !order.codigoPedido || code !== order.codigoPedido} onClick={() => deleteOrder.mutate()}>{deleteOrder.isPending ? 'Excluindo...' : 'Confirmar exclusão do teste'}</button>
+            <button className="button button--primary" type="button" disabled={deleteOrder.isPending || !confirmed || !order.codigoPedido || code !== order.codigoPedido || deletePhrase !== 'excluir pedido'} onClick={() => deleteOrder.mutate()}>{deleteOrder.isPending ? 'Excluindo...' : 'Confirmar exclusão do teste'}</button>
           </section>}
         </>}
       </section>

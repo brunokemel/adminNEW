@@ -8,6 +8,7 @@ import { NewEventPage } from './pages/NewEventPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PedidosPage } from './pages/PedidosPage'
 import { RefundsPage } from './pages/RefundsPage'
+import { MonthlyBalancePage } from './pages/MonthlyBalancePage'
 
 export const router = createBrowserRouter([
   {
@@ -22,6 +23,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <DashboardPage /> },
           { path: '/pedidos', element: <PedidosPage /> },
+          { path: '/balanco-mensal', element: <MonthlyBalancePage /> },
           { path: '/reembolsos', element: <RefundsPage /> },
           { path: '/novo-evento', element: <NewEventPage /> },
           { path: '/cupons', element: <CouponsPage /> },
