@@ -108,7 +108,7 @@ export const adminApi = {
 
   getOrderDetail: (id: string | number) => apiFetch<Record<string, unknown>>(`/admin/pedidos/${encodeURIComponent(String(id))}`),
 
-  deleteTestOrder: (id: string | number, confirmation: { codigoPedido: string; nomeEvento: string; lote: string; confirmacao: string }) =>
+  deleteTestOrder: (id: string | number, confirmation: { codigoPedido: string; nomeEvento: string; lote: string; confirmacao: string; fraseConfirmacao: string }) =>
     apiFetch<{ success: boolean; message: string }>(`/admin/pedidos/${encodeURIComponent(String(id))}/teste`, {
       method: 'DELETE', body: JSON.stringify(confirmation),
     }),
