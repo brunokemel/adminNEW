@@ -1,0 +1,12 @@
+.catalog-full-preview { inset:0; width:100vw; max-width:none; height:100dvh; max-height:none; margin:0; padding:0; border:0; border-radius:0; overflow:hidden; background:var(--gray-50); }
+.catalog-full-preview[open] { display:flex; flex-direction:column; }
+.catalog-full-preview::backdrop { background:#081638; }
+.catalog-full-preview__header { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:16px; flex-shrink:0; padding:18px 28px; border-bottom:1px solid var(--gray-200); }
+.catalog-full-preview__header>div { min-width:0; }
+.catalog-full-preview__header h2 { overflow-wrap:anywhere; }
+.catalog-full-preview__header p:last-child { margin:6px 0 0; font-size:.8rem; }
+.catalog-full-preview__content { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; background:#081638; padding:28px 16px; }
+.catalog-full-preview__card { width:100%; max-width:380px; margin:0 auto; }
+.catalog-full-preview__card--mobile { max-width:320px; }
+.catalog-full-preview__back { width:100%; margin-top:20px; }
+@media(max-width:560px) { .catalog-full-preview__header { padding:14px 16px; gap:12px; } .catalog-full-preview__header .button { width:100%; } .catalog-full-preview__content { padding:16px 12px; } }

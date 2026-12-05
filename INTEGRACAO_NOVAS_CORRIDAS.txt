@@ -1,0 +1,125 @@
+NOVO CATÁLOGO DE CORRIDAS — ADMIN, API E SITE
+
+Fluxo
+No admin, abrir "Publicar corrida" (/publicar-corrida). Configurar conteúdo,
+modalidade, KM, até três imagens no carrossel, descrição, observações, regulamentos
+PDF, kits, taxas, lotes e preços. Salvar rascunho e conferir a
+prévia. "Revisar e publicar" pede confirmação antes de expor o card no site.
+Não foi criado nem publicado evento real durante a implementação.
+
+Gestão de eventos e prévia completa
+"Eventos" é o visualizador e gerenciador dos cadastros: visualizar, editar card,
+retirar do site e excluir. "Editar card" abre o cadastro selecionado, incluindo
+fotos, descrição, observações e PDFs. "Publicar corrida" continua sendo o editor
+de criação. O ícone de olho abre o card em tela cheia com rolagem e botão para
+voltar à edição, preservando os campos e o ponto da página.
+Excluir exige digitar o nome exato da corrida, inclusive maiúsculas e acentos.
+O cadastro vai para a lixeira; pedidos, pagamentos e arquivos não são apagados.
+Restauração mantém a corrida fora do site até nova revisão e publicação.
+Cadastros fixos aparecem em uma aba separada e mantêm o editor de lotes anterior.
+
+Compatibilidade
+O catálogo estático, RaceCards.tsx, seus estilos, o checkout antigo do site e as
+regras/aliases de Solidário e Silvetes permanecem no fluxo anterior.
+O checkout da API só consulta o novo catálogo para IDs catalogo-lote-*.
+Reserve esse prefixo ao novo catálogo. Cards fixos adicionais podem continuar
+sendo cadastrados no código pelo responsável com acesso ao projeto.
+Nomes e slugs das duas corridas atuais ficam reservados no novo cadastro.
+
+Rotas administrativas — todas exigem a sessão httpOnly já usada pelo painel
+GET  /admin/catalogo/corridas
+POST /admin/catalogo/corridas                 { config }
+PUT  /admin/catalogo/corridas/:id             { config, versao }
+POST /admin/catalogo/corridas/:id/publicar    { versao }
+POST /admin/catalogo/corridas/:id/despublicar { versao }
+DELETE /admin/catalogo/corridas/:id           { versao, confirmacao: nomeDaCorrida }
+POST /admin/catalogo/corridas/:id/restaurar   { versao }
+GET /admin/catalogo/corridas?lixeira=true    (somente itens da lixeira)
+POST /admin/catalogo/midias                   { nome, tipo, base64 }
+
+Rotas públicas — somente consultas do catálogo
+GET /catalogo/corridas
+GET /catalogo/corridas/:slug
+GET /catalogo/midias/:id
+GET /catalogo/disponibilidade
+
+O POST /checkout existente continua público para participantes pagarem.
+Para novos lotes, valida publicação, KM permitido e opções de camisa no backend.
+O checkout nunca confia no preço ou na taxa enviados pelo navegador.
+O site possui proxies próprios em /api/catalogo/corridas e /api/catalogo/checkout.
+Cupons usam o fluxo existente, com taxa do kit definida no novo catálogo.
+
+Imagens e peso no banco
+Base64 é usado apenas no transporte JSON. O banco guarda BYTEA, sem o acréscimo
+de aproximadamente 33% de base64. A biblioteca sharp tenta WebP lossless, sem
+redimensionar. Compara dimensões e pixels RGBA decodificados. Se houver diferença
+ou o arquivo não ficar menor, conserva o original.
+Mantém perfil ICC na conversão. Imagens de alta profundidade de cor conservam o
+original para não reduzir para 8 bits. Não promete que toda foto ficará menor:
+compressão sem perda tem limite, especialmente em JPG já comprimido.
+Arquivos idênticos são deduplicados por SHA-256. Listagens retornam URLs, não bytes
+nem base64. A rota de mídia fornece ETag e cache imutável de um ano.
+Limites: 5 MB por arquivo; JPG/PNG/WebP estáticos; até 12 megapixels e 8192 px por
+lado; até 3 imagens e 5 PDFs por corrida. PDF é preservado, sem recompressão.
+Arquivos de uploads abandonados não são apagados automaticamente nesta versão.
+Não executar limpeza por idade sem conferir referências de rascunhos e publicações.
+
+Rascunho, publicação e inscrições
+Rascunho e versão publicada são snapshots separados. Edição de rascunho não altera
+o conteúdo ou a versão do card público. Publicação e gravação dos lotes ocorrem na
+mesma transação. Versão otimista bloqueia gravações concorrentes desatualizadas.
+Depois da primeira publicação, nome e slug ficam fixos para preservar links e
+pedidos. Nomes/vínculos de kits e lotes publicados também são preservados; desative
+lotes em vez de removê-los. Preços, períodos, vagas, conteúdo e opções permanecem
+editáveis por nova publicação. Publicação valida capacidade contra pedidos e
+reservas existentes. Despublicação bloqueia novas compras do catálogo e preserva
+pedidos existentes. Preferências de pagamento já emitidas não são canceladas.
+Capacidade compartilhada opcional vale para todos os kits e lotes do evento.
+Cada categoria também pode usar apenas o limite do lote, ter um limite próprio
+naquele lote ou entrar em um grupo compartilhado. Exemplo: Masculino=40 vagas,
+Feminino=60 vagas, PCD e 60+ dividindo um grupo de 30 vagas. Grupos podem vincular
+categorias de kits/lotes diferentes. Esses limites coexistem com o teto do lote
+e o teto geral do evento. O menor saldo aplicável determina a disponibilidade.
+Pedidos APROVADO e PENDENTE ocupam vagas. Cada checkout usa lock transacional do
+grupo/categoria antes da contagem, evitando que compras em lotes diferentes
+consumam simultaneamente a mesma última vaga. Cancelamentos liberam o saldo pela
+mudança de status. Não é possível publicar um limite abaixo da ocupação existente.
+KM: FIXA, LISTA ou LIVRE; LISTA pode permitir outro percurso dentro de limites.
+Até três casas decimais para KM; preços/taxas usam duas casas decimais.
+Inscrição gratuita não é publicada: o checkout existente exige preço positivo.
+
+Código compartilhado
+catalogRules.ts, CatalogCard.tsx e catalogCard.css são idênticos no admin e no site.
+As cópias permitem build independente dos dois projetos. Ao editar apresentação ou
+contrato, atualizar ambas; o backend também recebe catalogRules.ts idêntico.
+Não importar arquivos do diretório vizinho em builds de produção.
+
+Aplicação/implantação
+1. API: instalar dependências atualizadas, incluindo sharp, com npm ci após
+   atualização do lockfile. Usar ambiente Node compatível com as dependências.
+2. Aplicar APENAS a migração aditiva:
+   npm run catalogo:migrar
+   Cria catalogo_eventos, catalogo_lotes e catalogo_midias e acrescenta excluido_em.
+   Não modifica registros
+   de corridas/pedidos atuais. Não usar prisma migrate reset ou db push.
+   O Dockerfile existente executa prisma migrate deploy no startup; conferir o
+   histórico do banco antes de usar esse mecanismo em outra implantação.
+3. A API usa API_PUBLIC_URL (ou PUBLIC_API_URL) para URLs de mídia. Configurar com
+   a origem pública HTTPS correta. Se ausente, deriva do host da requisição.
+4. Publicar a API antes do admin e do site. A listagem pública devolve catálogo
+   vazio se a tabela ainda não existir, preservando o catálogo estático.
+5. Admin: npm run build. Site: checagem TypeScript e build Next no ambiente de deploy.
+6. Publicar admin e site. Só então criar um rascunho de teste pelo painel.
+7. Testar upload, reabertura do rascunho, prévia, publicação, opções de KM, total,
+   link compartilhado e despublicação, preferencialmente em ambiente de teste.
+
+Testes locais
+Admin (Node 24): node --test tests/catalogRules.test.ts
+API: npm run test:catalogo
+Regressão API: node --import tsx --test src/services/checkoutRules.test.ts src/services/sharedCapacityRules.test.ts
+Os testes de rotas usam credenciais fictícias e banco inacessível, verificando
+que autenticação antecede o corpo do upload. Não enviam pedidos ou pagamentos.
+
+Referência de compressão
+https://sharp.pixelplumbing.com/api-output/ (WebP lossless)
+https://sharp.pixelplumbing.com/api-constructor/ (limite de pixels)

@@ -43,12 +43,14 @@ export function AppShell() {
             className="icon-button topbar__menu-button"
             type="button"
             aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
+            aria-expanded={menuOpen}
+            aria-controls="admin-navigation"
             onClick={() => setMenuOpen((open) => !open)}
           >
             {menuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
 
-          <nav className={`topbar__nav ${menuOpen ? 'is-open' : ''}`}>
+          <nav id="admin-navigation" className={`topbar__nav ${menuOpen ? 'is-open' : ''}`}>
             <NavLink
               to="/"
               end
@@ -83,7 +85,14 @@ export function AppShell() {
               className={({ isActive }) => (isActive ? 'active' : undefined)}
               onClick={() => setMenuOpen(false)}
             >
-              Eventos e lotes
+              Eventos
+            </NavLink>
+            <NavLink
+              to="/publicar-corrida"
+              className={({ isActive }) => (isActive ? 'active' : undefined)}
+              onClick={() => setMenuOpen(false)}
+            >
+              Publicar corrida
             </NavLink>
             <NavLink
               to="/cupons"

@@ -44,7 +44,10 @@ export function NewEventPage() {
 
   const statusQuery = useQuery({
     queryKey: ['event-configuration'],
-    queryFn: () => adminApi.getEventConfiguration(),
+    queryFn: async () => {
+      const response = await adminApi.getEventConfiguration()
+      return { lotes: response.lotes.filter(lote => !lote.id.startsWith('catalogo-lote-')) }
+    },
     staleTime: 5_000,
   })
 
@@ -167,10 +170,10 @@ export function NewEventPage() {
   return (
     <>
       <section className="page-heading page-heading--with-back">
-        <Link className="back-link" to="/"><ArrowLeft size={18} />Voltar ao painel</Link>
+        <Link className="back-link" to="/novo-evento"><ArrowLeft size={18} />Voltar para eventos</Link>
         <div>
           <p className="eyebrow">Configuração</p>
-          <h1>Eventos e lotes</h1>
+          <h1>Lotes dos cadastros fixos</h1>
           <p>Cadastre capacidades, períodos de venda e preços por categoria.</p>
         </div>
       </section>
@@ -203,7 +206,7 @@ export function NewEventPage() {
               setJsonCadastro('')
             }}
           >
-            <Plus size={17} />Novo evento
+            <Plus size={17} />Novo cadastro fixo
           </button>
         </div>
 
