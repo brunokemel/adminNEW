@@ -5,6 +5,7 @@ import { DashboardPage } from './pages/DashboardPage'
 import { CouponsPage } from './pages/CouponsPage'
 import { LoginPage } from './pages/LoginPage'
 import { NewEventPage } from './pages/NewEventPage'
+import { CatalogPage } from './pages/CatalogPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PedidosPage } from './pages/PedidosPage'
 import { RefundsPage } from './pages/RefundsPage'
@@ -26,6 +27,7 @@ export const router = createBrowserRouter([
           { path: '/balanco-mensal', element: <MonthlyBalancePage /> },
           { path: '/reembolsos', element: <RefundsPage /> },
           { path: '/novo-evento', element: <NewEventPage /> },
+          { path: '/publicar-corrida', element: <CatalogPage /> },
           { path: '/cupons', element: <CouponsPage /> },
         ],
       },
