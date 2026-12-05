@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '../api/admin'
 import { Download, Eye, Filter, RefreshCw, Search, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
 import type { HeaderContext } from '../components/AppShell'
 import { DashboardSkeleton, EmptyState, ErrorState } from '../components/States'
 import { usePedidosPage } from '../hooks/useInscricoes'
@@ -133,26 +133,35 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
 
 export function PedidosPage() {
   const { setHeaderContext } = useOutletContext<OutletContext>()
-  const initialRange = getDateRange('month')
+  const [searchParams] = useSearchParams()
+  const [initialFilters] = useState<DashboardFilters>(() => {
+    const range = getDateRange('month')
+    const requestedStatus = searchParams.get('status')
+    return {
+      nomeEvento: searchParams.get('nomeEvento') ?? '',
+      dataInicio: searchParams.get('dataInicio') ?? range.dataInicio,
+      dataFim: searchParams.get('dataFim') ?? range.dataFim,
+      status: requestedStatus === 'PENDENTE' || requestedStatus === 'APROVADO' || requestedStatus === 'REJEITADO' || requestedStatus === 'CANCELADO' ? requestedStatus : '',
+      lote: searchParams.get('lote') ?? '',
+      pagina: 1,
+      limite: 20,
+    }
+  })
   const [searchTerm, setSearchTerm] = useState('')
-  const [period, setPeriod] = useState<PeriodPreset>('month')
-  const [eventName, setEventName] = useState('')
-  const [startDate, setStartDate] = useState(initialRange.dataInicio)
-  const [endDate, setEndDate] = useState(initialRange.dataFim)
+  const [period, setPeriod] = useState<PeriodPreset>(searchParams.has('dataInicio') || searchParams.has('dataFim') ? 'custom' : 'month')
+  const [eventName, setEventName] = useState(initialFilters.nomeEvento)
+  const [startDate, setStartDate] = useState(initialFilters.dataInicio)
+  const [endDate, setEndDate] = useState(initialFilters.dataFim)
   const [filterError, setFilterError] = useState('')
   const eventsQuery = useQuery({ queryKey: ['dashboard-events'], queryFn: adminApi.getEvents })
   const [filterTeam, setFilterTeam] = useState('')
   const [shirtSize, setShirtSize] = useState('')
   const [registrationSearch, setRegistrationSearch] = useState('')
-  const [status, setStatus] = useState<DashboardFilters['status']>('')
+  const [status, setStatus] = useState<DashboardFilters['status']>(initialFilters.status)
+  const [lot, setLot] = useState(initialFilters.lote ?? '')
   const [limit, setLimit] = useState(20)
   const [selected, setSelected] = useState<Inscricao | null>(null)
-  const [filters, setFilters] = useState<DashboardFilters>({
-    nomeEvento: '',
-    ...initialRange,
-    pagina: 1,
-    limite: 20,
-  })
+  const [filters, setFilters] = useState<DashboardFilters>(initialFilters)
   const { data, isLoading, isFetching, error, refetch } = usePedidosPage(filters)
   const inscricoes = data?.inscricoes ?? []
 
@@ -187,6 +196,7 @@ export function PedidosPage() {
       numeroCamisa: shirtSize,
       numeroInscricao: registrationSearch.trim(),
       status,
+      lote: lot,
       limite: limit,
       pagina: 1,
     }))
@@ -234,8 +244,9 @@ export function PedidosPage() {
           <label htmlFor="orders-event">Evento</label>
           <select id="orders-event" value={eventName} disabled={eventsQuery.isLoading} onChange={(event) => {
             setEventName(event.target.value)
+            setLot('')
             setSelected(null)
-            setFilters((current) => ({ ...current, nomeEvento: event.target.value, pagina: 1 }))
+            setFilters((current) => ({ ...current, nomeEvento: event.target.value, lote: '', pagina: 1 }))
           }}>
             <option value="">Todos os eventos</option>
             {(eventsQuery.data ?? []).map((event) => <option value={event.nomeEvento} key={event.nomeEvento}>{event.nomeEvento}</option>)}
@@ -259,6 +270,7 @@ export function PedidosPage() {
       </section>
 
       <section className="filter-panel orders-filters" aria-label="Filtros de pedidos">
+        <div className="field"><label htmlFor="lot-filter">Kit/lote</label><input id="lot-filter" placeholder="Todos os lotes" value={lot} onChange={(e) => setLot(e.target.value)} /></div>
         <div className="field"><label htmlFor="search">Nome ou e-mail</label><div className="input-with-search"><Search size={18} /><input id="search" placeholder="Buscar participante..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div></div>
         <div className="field"><label htmlFor="team-filter">Equipe</label><input id="team-filter" placeholder="Nome da equipe..." value={filterTeam} onChange={(e) => setFilterTeam(e.target.value)} /></div>
         <div className="field"><label htmlFor="shirt-filter">Tamanho da camisa</label><select id="shirt-filter" value={shirtSize} onChange={(e) => setShirtSize(e.target.value)}><option value="">Todos</option>{SHIRT_SIZES.map((size) => <option key={size}>{size}</option>)}</select></div>
