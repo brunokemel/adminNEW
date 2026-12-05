@@ -7,6 +7,17 @@ PDF, kits, taxas, lotes e preços. Salvar rascunho e conferir a
 prévia. "Revisar e publicar" pede confirmação antes de expor o card no site.
 Não foi criado nem publicado evento real durante a implementação.
 
+Gestão de eventos e prévia completa
+"Eventos" é o visualizador e gerenciador dos cadastros: visualizar, editar card,
+retirar do site e excluir. "Editar card" abre o cadastro selecionado, incluindo
+fotos, descrição, observações e PDFs. "Publicar corrida" continua sendo o editor
+de criação. O ícone de olho abre o card em tela cheia com rolagem e botão para
+voltar à edição, preservando os campos e o ponto da página.
+Excluir exige digitar o nome exato da corrida, inclusive maiúsculas e acentos.
+O cadastro vai para a lixeira; pedidos, pagamentos e arquivos não são apagados.
+Restauração mantém a corrida fora do site até nova revisão e publicação.
+Cadastros fixos aparecem em uma aba separada e mantêm o editor de lotes anterior.
+
 Compatibilidade
 O catálogo estático, RaceCards.tsx, seus estilos, o checkout antigo do site e as
 regras/aliases de Solidário e Silvetes permanecem no fluxo anterior.
@@ -21,6 +32,9 @@ POST /admin/catalogo/corridas                 { config }
 PUT  /admin/catalogo/corridas/:id             { config, versao }
 POST /admin/catalogo/corridas/:id/publicar    { versao }
 POST /admin/catalogo/corridas/:id/despublicar { versao }
+DELETE /admin/catalogo/corridas/:id           { versao, confirmacao: nomeDaCorrida }
+POST /admin/catalogo/corridas/:id/restaurar   { versao }
+GET /admin/catalogo/corridas?lixeira=true    (somente itens da lixeira)
 POST /admin/catalogo/midias                   { nome, tipo, base64 }
 
 Rotas públicas — somente consultas do catálogo
@@ -85,7 +99,8 @@ Aplicação/implantação
    atualização do lockfile. Usar ambiente Node compatível com as dependências.
 2. Aplicar APENAS a migração aditiva:
    npm run catalogo:migrar
-   Cria catalogo_eventos, catalogo_lotes e catalogo_midias. Não modifica registros
+   Cria catalogo_eventos, catalogo_lotes e catalogo_midias e acrescenta excluido_em.
+   Não modifica registros
    de corridas/pedidos atuais. Não usar prisma migrate reset ou db push.
    O Dockerfile existente executa prisma migrate deploy no startup; conferir o
    histórico do banco antes de usar esse mecanismo em outra implantação.

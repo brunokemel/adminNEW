@@ -349,8 +349,8 @@ export function DashboardPage() {
               <Link className="action-card" to="/novo-evento">
                 <span><FilePlus2 size={21} /></span>
                 <div>
-                  <strong>Cadastrar evento/lote</strong>
-                  <small>Adicionar uma nova opção de inscrição</small>
+                  <strong>Gerenciar eventos</strong>
+                  <small>Visualizar, editar e controlar a publicação</small>
                 </div>
               </Link>
 
