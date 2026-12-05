@@ -85,7 +85,7 @@ export function AppShell() {
               className={({ isActive }) => (isActive ? 'active' : undefined)}
               onClick={() => setMenuOpen(false)}
             >
-              Eventos e lotes
+              Eventos
             </NavLink>
             <NavLink
               to="/publicar-corrida"

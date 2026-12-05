@@ -36,7 +36,9 @@
 .catalog-editor__prices>div { display:flex; flex-direction:column; gap:12px; padding:12px; border:1px solid var(--gray-200); border-radius:10px; }
 .catalog-editor__price-heading { display:grid; grid-template-columns:1fr minmax(100px,140px); gap:12px; align-items:center; }
 .catalog-preview { position:sticky; top:100px; min-width:0; }
-.catalog-preview__heading { display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:16px; }
+.catalog-preview__heading { display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:16px; }
+.catalog-preview__actions { display:flex; gap:8px; flex-wrap:wrap; }
+.catalog-preview .catalog-preview__detached { color:rgba(255,255,255,.7); font-size:.85rem; margin:0; }
 .catalog-preview__canvas { display:flex; justify-content:center; background:#081638; padding:20px; border-radius:16px; }
 .catalog-preview__canvas--mobile { max-width:320px; padding:0; margin-inline:auto; }
 .catalog-preview>p { font-size:.78rem; margin-top:12px; }

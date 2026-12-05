@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Plus, Save, Trash2, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUp, Eye, Plus, Save, Trash2, Upload } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { catalogApi } from '../api/catalog'
 import { CatalogCard } from '../catalog/CatalogCard'
+import { CatalogPreviewDialog } from '../catalog/CatalogPreviewDialog'
 import { CATEGORY_LABELS, catalogSlug, newCatalogConfig, newCatalogKit, newCatalogLot, validateCatalogConfig, type CatalogConfig, type CatalogEvent, type CatalogKit, type CatalogLot } from '../catalog/catalogRules'
 import './CatalogPage.css'
 
@@ -21,14 +23,19 @@ const isoDate = (value: string) => value ? new Date(value).toISOString() : null
 const size = (bytes: number) => `${(bytes / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} KB`
 
 export function CatalogPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedId = searchParams.get('evento')
   const client = useQueryClient()
-  const query = useQuery({ queryKey: ['catalog-admin'], queryFn: catalogApi.list, retry: false })
+  const query = useQuery({ queryKey: ['catalog-admin'], queryFn: () => catalogApi.list(), retry: false })
   const [editor, setEditor] = useState<Editor>(newEditor)
   const [busy, setBusy] = useState(false)
   const [uploading, setUploading] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [mobile, setMobile] = useState(false)
+  const [fullPreview, setFullPreview] = useState(false)
+  const [previewHeight, setPreviewHeight] = useState(0)
+  const previewCanvas = useRef<HTMLDivElement>(null)
   const [confirmation, setConfirmation] = useState<'publish' | 'unpublish' | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const { config, event } = editor
@@ -41,16 +48,29 @@ export function CatalogPage() {
     return () => window.removeEventListener('beforeunload', handler)
   }, [dirty])
   useEffect(() => { if (confirmation) dialog.current?.showModal(); else dialog.current?.close() }, [confirmation])
+  useEffect(() => {
+    if (!requestedId || !query.data || editor.event?.id === requestedId || dirty) return
+    const selected = query.data.eventos.find(item => item.id === requestedId)
+    if (!selected) { setError('Corrida não encontrada. Confira a lista de eventos ou a lixeira.'); return }
+    setEditor({ event: selected, config: structuredClone(selected.config), baseline: JSON.stringify(selected.config) })
+    setError(''); setNotice('')
+  }, [requestedId, query.data, editor.event?.id, dirty])
+  function openFullPreview() {
+    setPreviewHeight(previewCanvas.current?.getBoundingClientRect().height ?? 0)
+    setFullPreview(true)
+  }
   function patch(changes: Partial<CatalogConfig>) { setEditor(current => ({ ...current, config: { ...current.config, ...changes } })); setNotice('') }
   function patchKit(id: string, changes: Partial<CatalogKit>) { patch({ kits: config.kits.map(k => k.id === id ? { ...k, ...changes } : k) }) }
   function patchLot(kit: CatalogKit, id: string, changes: Partial<CatalogLot>) { patchKit(kit.id, { lotes: kit.lotes.map(l => l.id === id ? { ...l, ...changes } : l) }) }
   function load(next: CatalogEvent | null) {
     if (dirty && !window.confirm('Há alterações não salvas. Deseja descartá-las e abrir outro cadastro?')) return
     setEditor(next ? { event: next, config: structuredClone(next.config), baseline: JSON.stringify(next.config) } : newEditor())
+    setSearchParams(next ? { evento: next.id } : {}, { replace: true })
     setError(''); setNotice('')
   }
   async function acceptResult(result: CatalogEvent) {
     setEditor({ event: result, config: result.config, baseline: JSON.stringify(result.config) })
+    setSearchParams({ evento: result.id }, { replace: true })
     await client.invalidateQueries({ queryKey: ['catalog-admin'] })
   }
   async function save() {
@@ -118,7 +138,7 @@ export function CatalogPage() {
     patch({ imagens: images })
   }
   return <div className="catalog-admin">
-    <section className="page-heading"><p className="eyebrow">Próximos eventos</p><h1>Publicar corrida</h1><p>Prepare o card, confira a inscrição e publique quando estiver pronto.</p></section>
+    <section className="page-heading"><p className="eyebrow">Próximos eventos</p><h1>{event ? 'Editar corrida' : 'Publicar corrida'}</h1><p>Prepare o card, confira a inscrição e publique quando estiver pronto.</p><Link className="button button--secondary" to="/novo-evento" onClick={e => { if (dirty && !window.confirm('Há alterações não salvas. Deseja sair da edição e descartá-las?')) e.preventDefault() }}>Voltar para eventos</Link></section>
     <section className="panel catalog-editor__toolbar">
       <Field label="Cadastros do novo catálogo"><select value={event?.id ?? ''} disabled={locked || query.isLoading} onChange={e => load(query.data?.eventos.find(item => item.id === e.target.value) ?? null)}>
         <option value="">Nova corrida</option>{query.data?.eventos.map(item => <option key={item.id} value={item.id}>{item.config.nome} · {item.publicado ? 'Publicada' : 'Rascunho'}</option>)}
@@ -207,12 +227,13 @@ export function CatalogPage() {
           <small>Datas de venda no fuso {Intl.DateTimeFormat().resolvedOptions().timeZone}. Após publicar, preserve nomes e desative lotes que não serão mais usados.</small>
         </section>
       </fieldset>
-      <aside className="catalog-preview"><div className="catalog-preview__heading"><div><p className="eyebrow">Pré-visualização</p><h2>Seu próximo card</h2></div><button type="button" className="button button--secondary" aria-pressed={mobile} onClick={() => setMobile(value => !value)}>{mobile ? 'Celular · 320 px' : 'Desktop'}</button></div><div className={`catalog-preview__canvas ${mobile ? 'catalog-preview__canvas--mobile' : ''}`}><CatalogCard config={config} preview /></div><p>Confira imagens, opções e formulário. A prévia não cria inscrições.</p></aside>
+      <aside className="catalog-preview"><div className="catalog-preview__heading"><div><p className="eyebrow">Pré-visualização</p><h2>Seu próximo card</h2></div><div className="catalog-preview__actions"><button type="button" className="button button--secondary" aria-pressed={mobile} onClick={() => setMobile(value => !value)}>{mobile ? 'Celular · 320 px' : 'Desktop'}</button><button type="button" className="button button--secondary" onClick={openFullPreview}><Eye size={18} aria-hidden="true" />Ver card completo</button></div></div><div ref={previewCanvas} className={`catalog-preview__canvas ${mobile ? 'catalog-preview__canvas--mobile' : ''}`} style={fullPreview ? { minHeight: previewHeight } : undefined}>{fullPreview ? <p className="catalog-preview__detached">Prévia aberta em tela cheia.</p> : <CatalogCard config={config} preview />}</div><p>Confira imagens, opções e formulário. A prévia não cria inscrições.</p></aside>
     </div>
     <div className="catalog-editor__footer">
       <div aria-live="polite">{uploading && <p>Enviando e otimizando {uploading}…</p>}{error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="form-success" role="status">{notice}</p>}</div>
       <div className="catalog-editor__actions"><button type="button" className="button button--secondary" disabled={locked} onClick={() => void save()}><Save size={17} />{busy ? 'Processando…' : 'Salvar rascunho'}</button>{event?.publicado && <button type="button" className="button button--secondary" disabled={locked} onClick={() => setConfirmation('unpublish')}>Retirar do site</button>}<button type="button" className="button button--primary" disabled={locked || query.isError} onClick={reviewPublication}>Revisar e publicar</button></div>
     </div>
+    <CatalogPreviewDialog open={fullPreview} config={config} mobile={mobile} onClose={() => setFullPreview(false)} />
     <dialog ref={dialog} className="catalog-confirm" onCancel={e => { if (busy) e.preventDefault(); else setConfirmation(null) }}>
       <h2>{confirmation === 'unpublish' ? 'Retirar esta corrida do site?' : 'Publicar esta corrida?'}</h2><p><strong>{config.nome}</strong></p><p>{confirmation === 'unpublish' ? 'O card sairá do catálogo e novas compras serão bloqueadas. As inscrições existentes serão preservadas.' : 'O conteúdo, os kits e as regras desta prévia ficarão disponíveis no site. Confira o cadastro antes de confirmar.'}</p>
       <div className="catalog-editor__actions"><button type="button" className="button button--secondary" disabled={busy} onClick={() => setConfirmation(null)}>Voltar</button><button type="button" className="button button--primary" disabled={busy} onClick={() => void confirm()}>{busy ? 'Processando…' : confirmation === 'unpublish' ? 'Retirar do site' : 'Confirmar publicação'}</button></div>
