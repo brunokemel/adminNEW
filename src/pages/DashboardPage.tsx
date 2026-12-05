@@ -235,7 +235,7 @@ export function DashboardPage() {
             <MetricCard
               label="Inscrições aprovadas"
               value={formatInteger(data.resumo.inscricoesAprovadas)}
-              helper={`Ticket médio de ${formatCurrency(data.resumo.ticketMedio)}`}
+              helper={`Aprovação em Brasília · Ticket médio de ${formatCurrency(data.resumo.ticketMedio)}`}
               icon={TicketCheck}
               tone="success"
             />
