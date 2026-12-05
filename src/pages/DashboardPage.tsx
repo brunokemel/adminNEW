@@ -18,6 +18,7 @@ import type { HeaderContext } from '../components/AppShell'
 import { DashboardSkeleton, EmptyState, ErrorState } from '../components/States'
 import { LotesTable } from '../components/LotesTable'
 import { KitsSummary } from '../components/KitsSummary'
+import { DashboardAlerts } from '../components/DashboardAlerts'
 import { MetricCard } from '../components/MetricCard'
 import { EventPreview } from '../components/EventPreview'
 import { SharedCapacityCard } from '../components/SharedCapacityCard'
@@ -266,6 +267,8 @@ export function DashboardPage() {
               icon={CalendarDays}
             />
           </section>
+
+          <DashboardAlerts filters={appliedFilters} pendingOrders={data.resumo.pedidosPendentes} />
 
           <EventPreview filters={appliedFilters} onDownload={() => void handleDownloadEvent()} />
 
