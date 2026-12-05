@@ -64,6 +64,31 @@ export interface SessionResponse {
   expiresAt?: string
 }
 
+export interface DailySales {
+  data: string
+  aprovadas: number
+  pendentes: number
+  arrecadacao: number
+  datasEstimadas: number
+}
+
+export interface SalesChange {
+  diferenca: number
+  percentual: number | null
+}
+
+export interface SalesEvolutionResponse {
+  atualizadoEm: string
+  fusoHorario: string
+  periodo: { dataInicio: string; dataFim: string; dias: number }
+  periodoAnterior: { dataInicio: string; dataFim: string; dias: number }
+  atual: Omit<DailySales, 'data'>
+  anterior: Omit<DailySales, 'data'>
+  comparacao: { aprovadas: SalesChange; pendentes: SalesChange; arrecadacao: SalesChange }
+  serie: DailySales[]
+  serieAnterior: DailySales[]
+}
+
 export interface Inscricao {
   id: string | number
   nome: string

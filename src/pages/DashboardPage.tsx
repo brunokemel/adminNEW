@@ -19,6 +19,7 @@ import { DashboardSkeleton, EmptyState, ErrorState } from '../components/States'
 import { LotesTable } from '../components/LotesTable'
 import { KitsSummary } from '../components/KitsSummary'
 import { DashboardAlerts } from '../components/DashboardAlerts'
+import { SalesEvolution } from '../components/SalesEvolution'
 import { MetricCard } from '../components/MetricCard'
 import { EventPreview } from '../components/EventPreview'
 import { SharedCapacityCard } from '../components/SharedCapacityCard'
@@ -269,6 +270,8 @@ export function DashboardPage() {
           </section>
 
           <DashboardAlerts filters={appliedFilters} pendingOrders={data.resumo.pedidosPendentes} />
+
+          <SalesEvolution filters={appliedFilters} />
 
           <EventPreview filters={appliedFilters} onDownload={() => void handleDownloadEvent()} />
 
