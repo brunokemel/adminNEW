@@ -47,7 +47,7 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
       codigoPedido: code, nomeEvento: String(order?.nomeEvento ?? ''), lote: String(order?.lote ?? ''), confirmacao: confirmed ? 'EXCLUIR TESTE' : '', fraseConfirmacao: deletePhrase,
     }),
     onSuccess: async () => {
-      await Promise.all(['pedidos-page', 'inscricoes', 'dashboard-summary', 'dashboard-events', 'lot-status', 'event-configuration', 'monthly-balance'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
+      await Promise.all(['pedidos-page', 'inscricoes', 'dashboard-summary', 'dashboard-events', 'lot-status', 'event-configuration', 'monthly-balance', 'sales-evolution'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
       onClose()
     },
   })

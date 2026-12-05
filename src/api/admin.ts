@@ -9,6 +9,7 @@ import type {
   RefundRequest,
   ReportParticipant,
   SessionResponse,
+  SalesEvolutionResponse,
 } from '../types/dashboard'
 import type {
   CadastroEventoLotes,
@@ -55,6 +56,13 @@ export const adminApi = {
 
   getPendingRefunds: () =>
     apiFetch<RefundRequest[]>('/reembolsos/solicitacoes', {}, { status: 'PENDENTE' }),
+
+  getSalesEvolution: (filters: DashboardFilters) =>
+    apiFetch<SalesEvolutionResponse>('/admin/dashboard/evolucao', {}, {
+      nomeEvento: filters.nomeEvento,
+      dataInicio: filters.dataInicio,
+      dataFim: filters.dataFim,
+    }),
 
   createEventLot: (payload: CadastroEventoLotes) =>
     apiFetch<RespostaCadastroLotes>('/admin/eventos/lotes', {
