@@ -1,0 +1,296 @@
+LEVANTAMENTO — CRIAR, PRÉ-VISUALIZAR E PUBLICAR CORRIDAS PELO ADMIN
+Data: 05/12/2026
+
+Escopo e limites
+Análise do código local de adminFront, api_1km e 1mzinho_site. Nenhuma chamada
+à API publicada, acesso ao banco, upload ou publicação foi executado.
+Os contratos descritos como atuais vêm do código; a implementação publicada
+pode ter outra versão. Rotas e modelos indicados como propostos ainda não existem.
+
+1. CONCLUSÃO
+
+É possível construir o fluxo solicitado, mas exige mudanças nos três projetos.
+Hoje o painel cadastra a operação comercial, enquanto o conteúdo visual da corrida
+permanece no código do site. Criar lotes no painel não cria um card novo no site.
+
+Fluxo recomendado:
+Dados da corrida > imagens/documentos > distâncias > kits/lotes/preços > prévia
+desktop/mobile > salvar rascunho ou publicar.
+
+2. O QUE EXISTE NO ADMIN
+
+src/router.tsx: rota /novo-evento.
+src/pages/NewEventPage.tsx: nome, distância, lotes, capacidades, preços por categoria,
+períodos de venda, ativação e capacidade compartilhada. Permite carregar evento
+existente, adicionar/duplicar lotes e conferir o cadastro antes de salvar.
+src/api/admin.ts: createEventLot envia POST /admin/eventos/lotes.
+src/types/events.ts e src/utils/eventForm.ts: tipos, normalização e validação.
+
+Não há editor de descrição, banner, galeria, regulamento, organizador ou publicação.
+EventPreview.tsx mostra participantes e PDF de relatório; não é prévia do card.
+A distância atual é um texto único enviado para todos os lotes daquela gravação.
+Selecionar evento carrega todos os lotes e usa a distância do primeiro; não é um
+editor que preserve diferentes percursos por lote dentro do mesmo formulário.
+
+3. CONTRATO ATUAL DA API
+
+GET /admin/eventos/lotes
+Retorna configurações com preços, inclusive inativos. Exige sessão administrativa.
+
+POST /admin/eventos/lotes
+Recebe JSON. A rota está sob exigirSessaoAdmin; o painel usa cookie httpOnly.
+O controller também contém verificação de Bearer, mas isso não remove o middleware
+de sessão aplicado antes às rotas /admin.
+
+Obrigatórios no formato lotes[] usado pelo painel:
+- nomeEvento: texto não vazio.
+- distancia: texto não vazio, sem catálogo de distâncias nessa validação.
+- lotes: array com pelo menos um item.
+- lotes[].id: texto não vazio; identifica o ConfigLote usado como kitId no checkout.
+- lotes[].lote: texto não vazio.
+- lotes[].capacidade: inteiro positivo, salvo quando ilimitado=true.
+- lotes[].precos: array não vazio.
+- precos[].categoria: MASCULINO, FEMININO, MAIOR_60, LGBTQIA ou PCD.
+- precos[].valor: número finito maior ou igual a zero.
+
+Opcionais e padrões:
+- capacidadeAtual: inteiro não negativo; padrão 0.
+- ilimitado: true usa Number.MAX_SAFE_INTEGER e desativa viradaPorCapacidade.
+- ativo: padrão true, tanto no lote quanto no preço.
+- dataInicio/dataFim: texto de data válido ou null. Fim deve superar início.
+  O painel converte horário local para ISO. São datas de VENDA, não da corrida.
+- viradaPorData e viradaPorCapacidade: padrão true.
+- grupoCapacidade e capacidadeGrupo: grupo e total compartilhado entre lotes.
+  Quando há grupo, exige capacidade positiva. A API também aceita objeto de grupo.
+
+Exemplo atual, apenas ilustrativo; não foi enviado:
+{
+  "nomeEvento": "Corrida Exemplo",
+  "distancia": "5KM",
+  "lotes": [{
+    "id": "corrida-exemplo-5km-lote-1",
+    "lote": "1º lote",
+    "capacidade": 300,
+    "capacidadeAtual": 0,
+    "ilimitado": false,
+    "ativo": true,
+    "dataInicio": null,
+    "dataFim": null,
+    "viradaPorData": true,
+    "viradaPorCapacidade": true,
+    "grupoCapacidade": null,
+    "capacidadeGrupo": null,
+    "precos": [
+      { "categoria": "MASCULINO", "valor": 50, "ativo": true },
+      { "categoria": "FEMININO", "valor": 50, "ativo": true }
+    ]
+  }]
+}
+
+O serviço faz upsert de ConfigLote por id e de PrecoLote por lote/categoria,
+dentro de transação. Reenviar um ID atualiza o registro. Omitir um lote ou preço
+não o exclui automaticamente; desativação precisa ser explícita.
+Descrição, imagens e publicação não são persistidas por esse endpoint.
+
+GET /lotes/status [?nomeEvento=...]
+Rota pública com id, nomeEvento, distancia, lote, ativo, disponivel, motivo,
+capacidade, vendidos, reservados, vagasRestantes, vagasReservaveis, percentual,
+datas/regras de virada, grupos e preços ativos. Não fornece conteúdo visual.
+Consulta geral possui cache interno de 5 segundos.
+
+Fontes API:
+src/routes/index.ts:32-62
+src/controllers/eventoAdminController.ts:5
+src/services/eventoAdminService.ts:46 (gravação), 134 (validação)
+src/services/paymentService.ts:401 (status)
+
+4. COMO O SITE CRIA E ESTILIZA O CARD
+
+data/race-data.ts contém raceKits: o catálogo visual estático.
+types/race.ts define RaceKit e KitOption.
+app/page.tsx inclui components/RaceCard/RaceCards.tsx.
+
+RaceCards.tsx consulta /api/lotes/status a cada 10 segundos, ao voltar o foco
+e em eventos de atualização. O proxy Next consulta GET /lotes/status da API.
+O site parte de raceKits; cruza nome exato do evento com raceName e id do lote
+com kitOptions[].id. Lote novo sem opção estática correspondente não é descoberto.
+Sem correspondência, usa preços/vagas do arquivo como fallback.
+Depois agrupa os cards por nome e distância. O primeiro lote disponível por grupo
+recebe selo "Lote Atual". Não é um destaque editorial configurável hoje.
+
+Conteúdo atual do modelo:
+- Identificação: id/slug, raceName, distance.
+- Texto: description, organizer, organizerTeam.
+- Mídia: img, gallery, containGalleryImages, shareImg e shareVersion.
+- Comercial: price, lot, lotLabel, availableSlots, soldSlots, kitOptions.
+- Kit: includesShirt, kitColors; opções podem ter preço, taxa e camisa próprios.
+- Documentos: documents[] com label e href.
+- locationInfo[] permite label, name, address, city, date e time no tipo.
+  Não encontrei uso de locationInfo em RaceCards.tsx; cadastrar isso no modelo
+  atual, sozinho, não exibe local/data no card.
+
+Ordem visual principal:
+Selo > distância > banner/galeria > nome > descrição > aviso de kit > vagas >
+organizador/equipe > preço > dados do participante > inscrição/documentos.
+A seleção de distância e demais opções de inscrição aparece no modal.
+
+components/RaceCard/Style.ts usa styled-components:
+- Fundo da seção #081638; destaque #d7ff32; texto branco.
+- Card com gradiente #0b1f4a a #081638, raio 20px e padding 2rem.
+- Grid responsivo, largura máxima de card 380px e gap 2rem.
+- Banner/galeria com altura 180px; 160px em telas até 420px.
+- Banner usa cover centralizado. Imagens específicas da galeria podem usar contain.
+- Título 1.4rem; descrição 0.9rem, line-height 1.5.
+- Hover desloca card 5px para cima; lote atual usa borda/brilho verde.
+
+Para prévia fiel: extrair a apresentação do card e reutilizar os mesmos estilos
+com um contrato compartilhado. Evitar copiar um segundo card que possa divergir.
+O componente atual reúne apresentação, formulário, modal e pagamento; a prévia
+precisa de modo sem compra e sem chamada que crie pedidos.
+
+Compartilhamento:
+app/corrida/[slug]/page.tsx também busca raceKits para validar slug e gerar SEO,
+Open Graph e Twitter. RaceRedirect.tsx abre /#corrida-{slug}.
+Ao migrar o catálogo, trocar essa leitura também; mudar só a home deixaria novos
+links de compartilhamento sem reconhecimento.
+
+5. KM FIXO, OPÇÕES E KM LIVRE
+
+Situação atual:
+- types/race.ts limita RaceDistance a virtual, 1km, 3km, 5km, 10km e 21km.
+- A API de cadastro aceita distância como texto.
+- O site reconhece KM SOLIDÁRIO por slug e fixa 5 km, escondendo o seletor.
+- Para os demais, o seletor contém 25, 50, 100, 150, 200 km e "Outro percurso",
+  definidos diretamente no JSX.
+- Ao escolher opção, o site constrói um kitId com sufixo de distância.
+- A API tem cinco aliases específicos do Silvetes, apontando para
+  desafio-silvetes-2027-etapa-mensal, com a distância correspondente.
+- Campo distanciaPersonalizada aceita km, vírgula/ponto e até três casas decimais;
+  exige valor > 0 e <= 1.000.000. A distância é normalizada como 3.5KM e salva
+  no pedido, substituindo a distância do kit.
+- Essa substituição não está condicionada a uma política do evento. Precisa de
+  validação por evento para impedir alteração de uma distância fixa pelo cliente.
+- Há mensagem da API dizendo "metros", embora função e contrato trabalhem em km.
+
+Configuração proposta:
+- modoDistancia: FIXA, LISTA ou LIVRE.
+- FIXA: admin define, por exemplo, 5 km; participante não altera.
+- LISTA: admin define opções, por exemplo 3, 5 e 10 km; participante seleciona.
+- LIVRE: participante informa número; admin define mínimo, máximo e precisão.
+- Opcional permitirOutro dentro de LISTA para combinar opções com entrada livre.
+- Separar modalidade PRESENCIAL/VIRTUAL do valor numérico de KM.
+- Opção de percurso deve ter ID próprio e associação explícita a kit/lote.
+  Checkout deve receber IDs persistidos, sem fabricar IDs concatenando strings.
+- Validar política e percurso no backend; não confiar só no seletor do site.
+- Se preço/vagas mudarem por distância, cadastrar relação por percurso.
+  Se forem comuns, preservar grupo de capacidade compartilhada.
+
+6. IMAGENS E DOCUMENTOS
+
+Hoje os arquivos são referenciados por caminhos de public/ do site. Não encontrei
+rota de upload, middleware multipart ou integração de armazenamento nos trechos
+de API e front pesquisados. Upload pelo painel exige essa infraestrutura.
+
+Proposta:
+- Armazenamento persistente de objetos, acessível por URL ao site.
+- Upload autenticado no admin; retornar assetId, URL, tipo e dimensões.
+- No cadastro: imagem principal, galeria ordenada, modo cover/contain por imagem,
+  imagem de compartilhamento e PDFs rotulados.
+- Mostrar prévia durante seleção e progresso/erro de upload.
+- Validar tipo real, tamanho e dimensões; limites ficam definidos na implementação.
+- Uploads de rascunho não devem criar card público.
+- Vincular mídia ao evento e tratar arquivos órfãos quando upload for abandonado.
+- Não depender de gravar em public/ de uma aplicação já publicada.
+- Para reproduzir o recorte atual, preparar banners preferencialmente em 16:9;
+  a moldura tem altura fixa, portanto a prévia deve mostrar o corte real.
+
+O apiFetch atual força Content-Type application/json quando há body.
+Upload multipart precisa de tratamento próprio ou URL assinada; não reutilizar
+esse cabeçalho para FormData.
+
+7. MODELO E ROTAS PROPOSTOS — AINDA NÃO EXISTEM
+
+Evento: id estável, slug único, nome, descrição, modalidade, organizador/equipe,
+local/data/hora da corrida, status, ordem e versão de publicação.
+Percurso: id, eventoId, nome, km e política de escolha.
+Mídia: id, eventoId, URL, finalidade, posição, modo de encaixe e texto alternativo.
+Kit/lote: ligação com evento/percurso, regras atuais de preço/capacidade, taxa,
+camisa, tamanhos e cores. Preservar IDs e vínculos dos pedidos existentes.
+
+Sugestão de endpoints:
+- GET/POST /admin/eventos: listar e salvar rascunhos.
+- GET/PATCH /admin/eventos/:id: carregar e editar conteúdo.
+- POST /admin/uploads: receber upload ou emitir autorização de upload.
+- POST /admin/eventos/:id/publicar: validar e publicar configuração completa.
+- POST /admin/eventos/:id/despublicar: retirar do catálogo público.
+- GET /eventos e GET /eventos/:slug: catálogo publicado para site e metadados.
+- Manter /lotes/status e adaptar o vínculo para IDs estáveis de evento/percurso.
+
+Rascunho e venda são estados diferentes. Um rascunho não deve aceitar checkout
+por conhecer o kitId. A validação de compra deve exigir evento publicado,
+percurso permitido, lote disponível e categoria/preço válidos.
+Edição de evento publicado deve preservar a versão pública até nova publicação;
+publicar conteúdo e vínculos de forma atômica, sem exposição parcial.
+
+8. AJUSTES NECESSÁRIOS ANTES DE PUBLICAR PELO ADMIN
+
+API:
+- Persistir conteúdo, percursos, mídia e estados de publicação.
+- Acrescentar upload e consultas públicas de eventos.
+- Tornar KM e taxa regras configuráveis do cadastro.
+- Revalidar publicação, distâncias, disponibilidade e preço no checkout.
+
+Admin:
+- Ampliar /novo-evento com abas/etapas de conteúdo, mídia e distâncias.
+- Reaproveitar editor de lotes/preços existente.
+- Prévia fiel do card e modal, em celular/desktop, sem gerar pagamento.
+- Salvar rascunho, editar, publicar e despublicar com estados claros.
+
+Site:
+- Substituir raceKits estático pelo catálogo público.
+- Atualizar leitura no card, no proxy de checkout e em /corrida/[slug].
+- Trocar condições por slug/aliases pelas configurações da corrida.
+- Preservar estilo e comportamento dos cards existentes durante migração.
+- Tratar indisponibilidade da API sem apresentar preço/vagas antigos como atuais.
+
+Taxa: paymentService.ts:342 fixa R$ 5 no kit mensal Silvetes, R$ 0 no Solidário
+e usa configuração global nos demais. No site, kitOptions possui siteFee separado.
+Hoje as opções Silvetes do arquivo têm siteFee=0, enquanto o kit resolvido na API
+recebe R$ 5. Existe risco de divergência entre preço exibido e total cobrado.
+O catálogo/checkout deve fornecer preço e taxa da mesma fonte.
+
+Preço zero: cadastro aceita valor=0, mas availableCategories no site só oferece
+categorias com preço > 0. Inscrição gratuita exige decisão e ajuste desse fluxo.
+
+Disponibilidade: o card calcula vagas somando vendidos das opções e usa capacidade
+do arquivo; há fallback estático quando o lote não corresponde. Ao migrar, usar
+totais/grupos e disponibilidade da API, incluindo reservas e limites compartilhados.
+
+Banco: não foi localizado prisma/schema.prisma entre os arquivos-fonte listados;
+o schema em generated/prisma/client contém modelos de outro formato. Antes de
+criar migrations, localizar/restaurar o schema usado por @prisma/client no backend.
+Não deduzir o banco de produção apenas desse artefato gerado.
+
+9. ORDEM DE ENTREGA E CRITÉRIOS DE ACEITE
+
+1) Confirmar schema de banco e definir contrato único de evento/percurso/mídia.
+2) Criar persistência, rascunhos, upload e catálogo público.
+3) Migrar catálogo atual e regras de checkout preservando IDs existentes.
+4) Consumir eventos da API na home, no checkout e nos metadados.
+5) Implementar editor e prévia reutilizando a apresentação do site.
+6) Validar e publicar por ação explícita do admin.
+
+Verificações necessárias na implementação:
+- Salvar rascunho não aparece na home nem permite compra.
+- Upload e ordenação são preservados ao recarregar o editor.
+- Prévia e card publicado exibem o mesmo conteúdo/recorte, em celular e desktop.
+- Publicar corrida nova dispensa alterar race-data.ts ou fazer novo deploy.
+- FIXA impede override; LISTA rejeita opção alheia; LIVRE aplica limites.
+- Preço, taxa, desconto e categoria batem entre card, confirmação e checkout.
+- Capacidades independentes e compartilhadas não permitem venda acima do limite.
+- Slug novo gera link e imagem de compartilhamento corretos.
+- Falhas de upload/publicação não deixam conteúdo parcial público.
+- Eventos e pedidos atuais continuam acessíveis após migração.
+
+Validação deste levantamento: inspeção estática do código e rastreamento dos fluxos.
+Sem execução de testes/build, pois não houve alteração de código da aplicação.
