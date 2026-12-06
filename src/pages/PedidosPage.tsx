@@ -40,7 +40,7 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
   const [code, setCode] = useState('')
   const [deletePhrase, setDeletePhrase] = useState('')
   const [confirmed, setConfirmed] = useState(false)
-  const detail = useQuery({ queryKey: ['order-detail', inscricao.id], queryFn: () => adminApi.getOrderDetail(inscricao.id), staleTime: 0 })
+  const detail = useQuery({ queryKey: ['order-detail', inscricao.id], queryFn: () => adminApi.getOrderDetail(inscricao.id), staleTime: 0, refetchInterval: 5000, refetchIntervalInBackground: false })
   const order = detail.data
   const deleteOrder = useMutation({
     mutationFn: () => adminApi.deleteTestOrder(inscricao.id, {
@@ -57,14 +57,14 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
     : hasApiField(inscricao, 'telefone')
       ? text(inscricao.telefone, 'Não informado')
       : 'Sem dados'
-  const paymentStatus = hasApiField(inscricao, 'statusPagamento')
+  const paymentStatus = order?.status ? text(order.status) : hasApiField(inscricao, 'statusPagamento')
     ? text(inscricao.statusPagamento, 'Não informado')
     : text(inscricao.status)
   const total =
     hasApiField(inscricao, 'totalPago') && inscricao.totalPago !== null && inscricao.totalPago !== ''
       ? formatCurrency(Number(inscricao.totalPago))
       : hasApiField(inscricao, 'totalPago') ? 'Não informado' : 'Sem dados'
-  const receipt = hasApiField(inscricao, 'statusComprovante')
+  const receipt = order && 'comprovanteEnviadoEm' in order ? (order.comprovanteEnviadoEm ? 'Enviado' : 'Não enviado') : hasApiField(inscricao, 'statusComprovante')
     ? text(inscricao.statusComprovante, 'Não informado')
     : hasApiField(inscricao, 'comprovanteEnviado')
       ? inscricao.comprovanteEnviado ? 'Enviado' : 'Não enviado'
@@ -80,7 +80,7 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
     ['Kit/lote', text(inscricao.lote)],
     ['Categoria', hasApiField(inscricao, 'categoria') ? text(inscricao.categoria, 'Não informada') : 'Sem dados'],
     ['Tamanho da camisa', formatShirtSize(inscricao)],
-    ['Nº inscrição', formatRegistrationNumber(inscricao)],
+    ['Nº inscrição', order?.numeroInscricao ? String(order.numeroInscricao) : formatRegistrationNumber(inscricao)],
     ['Status do pagamento', paymentStatus],
     ['Total pago', total],
     ['Data da compra', inscricao.criadoEm ? new Date(inscricao.criadoEm).toLocaleString('pt-BR') : 'Sem dados'],
