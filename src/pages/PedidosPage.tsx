@@ -41,7 +41,7 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
   const [deletePhrase, setDeletePhrase] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   const detail = useQuery({ queryKey: ['order-detail', inscricao.id], queryFn: () => adminApi.getOrderDetail(inscricao.id), staleTime: 0, refetchInterval: 5000, refetchIntervalInBackground: false })
-  const order = detail.data
+  const order = detail.isError ? undefined : detail.data
   const deleteOrder = useMutation({
     mutationFn: () => adminApi.deleteTestOrder(inscricao.id, {
       codigoPedido: code, nomeEvento: String(order?.nomeEvento ?? ''), lote: String(order?.lote ?? ''), confirmacao: confirmed ? 'EXCLUIR TESTE' : '', fraseConfirmacao: deletePhrase,
@@ -80,7 +80,9 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
     ['Kit/lote', text(inscricao.lote)],
     ['Categoria', hasApiField(inscricao, 'categoria') ? text(inscricao.categoria, 'Não informada') : 'Sem dados'],
     ['Tamanho da camisa', formatShirtSize(inscricao)],
-    ['Nº inscrição', order?.numeroInscricao ? String(order.numeroInscricao) : formatRegistrationNumber(inscricao)],
+    ['Nº inscrição', order && 'numeroInscricao' in order
+      ? formatRegistrationNumber({ ...inscricao, numeroInscricao: order.numeroInscricao == null ? null : String(order.numeroInscricao) })
+      : formatRegistrationNumber(inscricao)],
     ['Status do pagamento', paymentStatus],
     ['Total pago', total],
     ['Data da compra', inscricao.criadoEm ? new Date(inscricao.criadoEm).toLocaleString('pt-BR') : 'Sem dados'],
@@ -164,6 +166,12 @@ export function PedidosPage() {
   const [filters, setFilters] = useState<DashboardFilters>(initialFilters)
   const { data, isLoading, isFetching, error, refetch } = usePedidosPage(filters)
   const inscricoes = data?.inscricoes ?? []
+
+  useEffect(() => {
+    setSelected((current) => current
+      ? data?.inscricoes.find((inscricao) => inscricao.id === current.id) ?? current
+      : null)
+  }, [data])
 
   useEffect(() => {
     setHeaderContext({ updatedAt: new Date().toISOString(), isFetching })
