@@ -260,7 +260,24 @@ export function DashboardPage() {
               )} cancelados`}
               icon={Clock3}
               tone="warning"
-            />
+            >
+              <nav className="metric-card__actions" aria-label="Consultar pedidos por status">
+                {([
+                  ['PENDENTE', 'Ver pendentes'],
+                  ['REJEITADO', 'Ver rejeitados'],
+                  ['CANCELADO', 'Ver cancelados'],
+                ] as const).map(([status, label]) => (
+                  <Link key={status} to={`/pedidos?${new URLSearchParams({
+                    nomeEvento: appliedFilters.nomeEvento,
+                    dataInicio: appliedFilters.dataInicio,
+                    dataFim: appliedFilters.dataFim,
+                    status,
+                  })}`}>
+                    {label}
+                  </Link>
+                ))}
+              </nav>
+            </MetricCard>
             <MetricCard
               label="Vagas restantes"
               value={formatInteger(totalRemaining)}

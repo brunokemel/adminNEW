@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 
 interface MetricCardProps {
   label: string
@@ -6,6 +7,7 @@ interface MetricCardProps {
   helper: string
   icon: LucideIcon
   tone?: 'default' | 'success' | 'warning'
+  children?: ReactNode
 }
 
 export function MetricCard({
@@ -14,6 +16,7 @@ export function MetricCard({
   helper,
   icon: Icon,
   tone = 'default',
+  children,
 }: MetricCardProps) {
   return (
     <article className={`metric-card metric-card--${tone}`}>
@@ -25,6 +28,7 @@ export function MetricCard({
       </div>
       <strong className="metric-card__value">{value}</strong>
       <small>{helper}</small>
+      {children}
     </article>
   )
 }

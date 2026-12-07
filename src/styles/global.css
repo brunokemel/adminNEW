@@ -560,6 +560,37 @@ p {
   line-height: 1.4;
 }
 
+.metric-card__actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.metric-card__actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  border: 1px solid var(--gray-200);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: white;
+  color: var(--navy-800);
+  font-size: 0.73rem;
+  font-weight: 750;
+}
+
+.metric-card__actions a:hover {
+  background: var(--blue-100);
+}
+
+.metric-card__actions a:focus-visible {
+  outline: 2px solid var(--navy-700);
+  outline-offset: 2px;
+}
+
 .panel {
   border: 1px solid var(--gray-200);
   border-radius: 15px;
