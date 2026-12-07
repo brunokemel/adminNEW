@@ -108,6 +108,12 @@ export interface Inscricao {
   comprovanteEnviado?: boolean | null
   status: string
   criadoEm: string
+  aprovadoEm?: string | null
+  dataPagamento?: string | null
+  dataPagamentoEstimada?: boolean
+  pagamentoVerificadoEm?: string | null
+  pagamentoSincronizadoEm?: string | null
+  resultadoVerificacaoPagamento?: string | null
   [key: string]: unknown
 }
 
