@@ -8,7 +8,7 @@ import { DashboardSkeleton, EmptyState, ErrorState } from '../components/States'
 import { usePedidosPage } from '../hooks/useInscricoes'
 import type { DashboardFilters, Inscricao, PeriodPreset } from '../types/dashboard'
 import { getDateRange } from '../utils/dates'
-import { formatCurrency, formatInteger } from '../utils/formatters'
+import { formatCurrency, formatDateTime, formatInteger } from '../utils/formatters'
 import {
   formatRegistrationNumber,
   formatShirtSize,
@@ -34,6 +34,14 @@ const ORDER_LABELS: Record<string, string> = {
   id: 'ID do pedido', codigoPedido: 'Código do pedido', nomeEvento: 'Evento', lote: 'Lote', status: 'Status', nomePessoa: 'Participante', cpf: 'CPF', contato: 'Contato', email: 'E-mail', distancia: 'Distância', valorIngresso: 'Valor da inscrição', total: 'Total', codigoCupom: 'Cupom', descontoCupom: 'Desconto', nomeNaCamisa: 'Nome na camisa', dataNascimento: 'Data de nascimento', corCamisa: 'Cor da camisa', equipe: 'Equipe', categoria: 'Categoria', numeroCamisa: 'Tamanho da camisa', numeroInscricao: 'Nº inscrição', idPagamento: 'ID do pagamento', idPreferencia: 'ID da preferência', referenciaExterna: 'Referência externa', criadoEm: 'Criado em', atualizadoEm: 'Atualizado em', comprovanteEnviadoEm: 'Comprovante enviado em', comprovanteReservadoEm: 'Comprovante reservado em', itens: 'Itens', pagamentos: 'Pagamentos', solicitacoesReembolso: 'Solicitações de reembolso',
 }
 
+const PAYMENT_CHECK_LABELS: Record<string, string> = {
+  APROVADO: 'Pagamento aprovado', PENDENTE: 'Pagamento pendente no Mercado Pago',
+  REJEITADO: 'Pagamento rejeitado', CANCELADO: 'Pagamento cancelado ou estornado',
+  NAO_LOCALIZADO: 'Nenhum pagamento localizado para este pedido', ERRO: 'Falha ao consultar o Mercado Pago',
+}
+
+const PAYMENT_FIELDS = ['aprovadoEm', 'dataPagamento', 'dataPagamentoEstimada', 'pagamentoVerificadoEm', 'pagamentoSincronizadoEm', 'resultadoVerificacaoPagamento']
+
 function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClose: () => void }) {
   const queryClient = useQueryClient()
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -42,6 +50,14 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
   const [confirmed, setConfirmed] = useState(false)
   const detail = useQuery({ queryKey: ['order-detail', inscricao.id], queryFn: () => adminApi.getOrderDetail(inscricao.id), staleTime: 0, refetchInterval: 5000, refetchIntervalInBackground: false })
   const order = detail.isError ? undefined : detail.data
+  const verifyPayment = useMutation({
+    mutationFn: () => adminApi.verifyOrderPayment(inscricao.id),
+    onSuccess: async (data) => {
+      queryClient.setQueryData(['order-detail', inscricao.id], data)
+      await Promise.all(['pedidos-page', 'inscricoes', 'dashboard-summary', 'lot-status', 'monthly-balance', 'sales-evolution'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
+    },
+    onError: () => { void detail.refetch() },
+  })
   const deleteOrder = useMutation({
     mutationFn: () => adminApi.deleteTestOrder(inscricao.id, {
       codigoPedido: code, nomeEvento: String(order?.nomeEvento ?? ''), lote: String(order?.lote ?? ''), confirmacao: confirmed ? 'EXCLUIR TESTE' : '', fraseConfirmacao: deletePhrase,
@@ -51,7 +67,7 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
       onClose()
     },
   })
-  const close = () => { if (!deleteOrder.isPending) onClose() }
+  const close = () => { if (!deleteOrder.isPending && !verifyPayment.isPending) onClose() }
   const contact = hasApiField(inscricao, 'contato')
     ? text(inscricao.contato, 'Não informado')
     : hasApiField(inscricao, 'telefone')
@@ -85,7 +101,11 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
       : formatRegistrationNumber(inscricao)],
     ['Status do pagamento', paymentStatus],
     ['Total pago', total],
-    ['Data da compra', inscricao.criadoEm ? new Date(inscricao.criadoEm).toLocaleString('pt-BR') : 'Sem dados'],
+    ['Pedido criado em', formatDateTime(inscricao.criadoEm)],
+    ['Pagamento aprovado em', `${formatDateTime(text(order?.dataPagamento ?? inscricao.dataPagamento, ''))}${(order?.dataPagamentoEstimada ?? inscricao.dataPagamentoEstimada) ? ' (estimado)' : ''}`],
+    ['Última consulta ao Mercado Pago', formatDateTime(text(order?.pagamentoVerificadoEm ?? inscricao.pagamentoVerificadoEm, ''))],
+    ['Resultado da consulta', PAYMENT_CHECK_LABELS[text(order?.resultadoVerificacaoPagamento ?? inscricao.resultadoVerificacaoPagamento, '')] ?? 'Ainda não consultado'],
+    ['Pagamento sincronizado em', formatDateTime(text(order?.pagamentoSincronizadoEm ?? inscricao.pagamentoSincronizadoEm, ''))],
     ['Status do comprovante enviado', receipt],
   ]
 
@@ -96,6 +116,7 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
           <div>
             <p className="eyebrow">Pedido #{inscricao.id}</p>
             <h2 id="participant-title">Dados do participante</h2>
+            <p>Horários de Brasília</p>
           </div>
           <button className="icon-button" type="button" aria-label="Fechar detalhes" onClick={close} disabled={deleteOrder.isPending}><X size={19} /></button>
         </header>
@@ -109,10 +130,12 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
         </dl>
         {detail.isLoading && <p role="status">Carregando compra completa...</p>}
         {detail.isError && <ErrorState message="Não foi possível carregar a compra completa." onRetry={() => void detail.refetch()} />}
+        <button className="button button--secondary" type="button" disabled={!order || verifyPayment.isPending || deleteOrder.isPending} onClick={() => verifyPayment.mutate()}><RefreshCw size={17} />{verifyPayment.isPending ? 'Consultando Mercado Pago...' : 'Consultar Mercado Pago'}</button>
+        {verifyPayment.isError && <p className="form-error" role="alert">{verifyPayment.error.message}</p>}
         {order && <>
           <h3>Compra completa</h3>
           <dl className="participant-details">
-            {Object.entries(order).filter(([, value]) => !Array.isArray(value)).map(([key, value]) => <div key={key}><dt>{ORDER_LABELS[key] ?? key}</dt><dd>{value === null ? 'Não informado' : ['valorIngresso', 'total', 'descontoCupom'].includes(key) ? formatCurrency(Number(value)) : key.endsWith('Em') ? new Date(String(value)).toLocaleString('pt-BR') : String(value)}</dd></div>)}
+            {Object.entries(order).filter(([key, value]) => !Array.isArray(value) && !PAYMENT_FIELDS.includes(key)).map(([key, value]) => <div key={key}><dt>{ORDER_LABELS[key] ?? key}</dt><dd>{value === null ? 'Não informado' : ['valorIngresso', 'total', 'descontoCupom'].includes(key) ? formatCurrency(Number(value)) : key.endsWith('Em') ? formatDateTime(String(value)) : String(value)}</dd></div>)}
           </dl>
           {['itens', 'pagamentos', 'solicitacoesReembolso'].map((key) => <details key={key}><summary>{ORDER_LABELS[key]} ({Array.isArray(order[key]) ? order[key].length : 0})</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(order[key], null, 2)}</pre></details>)}
           <button className="button button--secondary" type="button" onClick={() => { setDeleteOpen(!deleteOpen); setCode(''); setDeletePhrase(''); setConfirmed(false); deleteOrder.reset() }} disabled={deleteOrder.isPending}>Excluir pedido de teste</button>
@@ -214,7 +237,7 @@ export function PedidosPage() {
     const headers = [
       'Nome', 'E-mail', 'Contato', 'Evento', 'Distância', 'Kit/lote', 'Equipe',
       'Categoria', 'Tamanho da camisa', 'Nº inscrição', 'Status', 'Status do pagamento',
-      'Total pago', 'Comprovante', 'Data da compra',
+      'Total pago', 'Comprovante', 'Pedido criado em (Brasília)', 'Pagamento aprovado em (Brasília)', 'Data do pagamento estimada', 'Última consulta (Brasília)', 'Resultado da consulta',
     ]
     const rows = inscricoes.map((inscricao) => [
       inscricao.nome,
@@ -231,7 +254,11 @@ export function PedidosPage() {
       inscricao.statusPagamento ?? inscricao.status,
       inscricao.totalPago,
       inscricao.statusComprovante ?? (inscricao.comprovanteEnviado ? 'Enviado' : ''),
-      inscricao.criadoEm,
+      formatDateTime(inscricao.criadoEm),
+      formatDateTime(inscricao.dataPagamento ?? undefined),
+      inscricao.dataPagamentoEstimada ? 'Sim' : 'Não',
+      formatDateTime(inscricao.pagamentoVerificadoEm ?? undefined),
+      PAYMENT_CHECK_LABELS[inscricao.resultadoVerificacaoPagamento ?? ''] ?? 'Ainda não consultado',
     ])
     const csv = [headers, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n')
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
@@ -296,12 +323,14 @@ export function PedidosPage() {
       ) : (
         <section className="panel">
           <div className="panel__header"><div><h2>Pedidos ({formatInteger(data?.total ?? 0)})</h2><p>Página {data?.pagina ?? 1} de {data?.totalPaginas ?? 1} · exporta os {inscricoes.length} pedidos desta página</p></div><button className="button button--secondary" type="button" onClick={exportCurrentPage}><Download size={17} />Exportar CSV</button></div>
-          <div className="table-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Evento</th><th>Kit/lote</th><th>Equipe</th><th>Tamanho da camisa</th><th>Nº inscrição</th><th>Status</th><th>Data</th><th aria-label="Ações" /></tr></thead>
+          <p>Horários de Brasília</p>
+          <div className="table-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Evento</th><th>Kit/lote</th><th>Equipe</th><th>Tamanho da camisa</th><th>Nº inscrição</th><th>Status</th><th>Pedido criado</th><th>Pagamento aprovado</th><th aria-label="Ações" /></tr></thead>
             <tbody>{inscricoes.map((inscricao) => <tr key={inscricao.id}>
               <td data-label="Nome"><strong>{inscricao.nome || '—'}</strong></td><td data-label="E-mail">{inscricao.email || '—'}</td><td data-label="Evento">{inscricao.nomeEvento || '—'}</td><td data-label="Kit/lote">{inscricao.lote || '—'}</td>
               <td data-label="Equipe"><span className={`team-badge ${!inscricao.equipe ? 'team-badge--empty' : ''}`}>{inscricao.equipe || '—'}</span></td>
               <td data-label="Tamanho da camisa">{inscricao.numeroCamisa || '—'}</td><td data-label="Nº inscrição"><span className="registration-number">{inscricao.numeroInscricao ? formatRegistrationNumber(inscricao) : '—'}</span></td>
-              <td data-label="Status"><span className={`status-badge status-badge--${inscricao.status}`}>{inscricao.status || '—'}</span></td><td data-label="Data">{inscricao.criadoEm ? new Date(inscricao.criadoEm).toLocaleDateString('pt-BR') : '—'}</td>
+              <td data-label="Status"><span className={`status-badge status-badge--${inscricao.status}`}>{inscricao.status || '—'}</span></td><td data-label="Pedido criado">{formatDateTime(inscricao.criadoEm)}</td>
+              <td data-label="Pagamento aprovado">{formatDateTime(inscricao.dataPagamento ?? undefined)}{inscricao.dataPagamentoEstimada && <small> (estimado)</small>}</td>
               <td data-label="Detalhes"><button className="icon-button" type="button" aria-label={`Ver pedido de ${inscricao.nome || 'participante'}`} onClick={() => setSelected(inscricao)}><Eye size={18} /></button></td>
             </tr>)}</tbody>
           </table></div>
