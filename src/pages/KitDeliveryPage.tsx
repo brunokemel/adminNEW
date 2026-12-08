@@ -116,6 +116,7 @@ export function KitDeliveryPage() {
   }
 
   const rows = orders.data?.inscricoes ?? []
+  const testExamples = testEvent?.exemplosTeste ?? (testEvent?.cpfsTeste?.[0] ? [{ cpf: testEvent.cpfsTeste[0], status: 'APROVADO' }] : [])
   return (
     <>
       <section className="page-heading kit-page-heading">
@@ -128,14 +129,13 @@ export function KitDeliveryPage() {
       </form>
       {testEvent && <section className="panel kit-test-panel" aria-label="Evento interno de teste">
         <h2>Evento interno de teste</h2>
-        <p>Participantes fictícios para testar entregas entre mesas. CPFs de {testEvent.cpfsTeste?.[0]} a {testEvent.cpfsTeste?.at(-1)}.</p>
-        <p>Sem cobrança ou comprovantes. CPF {testEvent.cpfsTeste?.[12]} permite conferir o bloqueio de pagamento pendente.</p>
+        <p>{testEvent.totalParticipantesTeste ?? testEvent.cpfsTeste?.length} participantes fictícios para testar entregas entre mesas. CPFs de {testEvent.cpfsTeste?.[0]} a {testEvent.cpfsTeste?.at(-1)}.</p>
+        {testEvent.origemTeste && <p>Base: {testEvent.origemTeste}{testEvent.copiaTesteEm ? ` · Cópia de ${formatDateTime(testEvent.copiaTesteEm)}` : ''}. Kits, distâncias e status reproduzem a corrida; nomes e CPFs são fictícios.</p>}
+        <p>Sem cobrança ou comprovantes. Escolha um exemplo para conferir a entrega ou o bloqueio pelo status.</p>
         <div className="kit-delivery-actions">
-          <button type="button" className="button button--secondary" disabled={delivery.isPending || resetTest.isPending} onClick={() => {
-            const example = testEvent.cpfsTeste?.[0]
-            if (!example) return
-            clearSearch(); setCpf(example); setPage(1); setSearch({ cpf: example, nomeEvento: eventName })
-          }}>Consultar participante de teste</button>
+          {testExamples.map((example) => <button key={example.status} type="button" className="button button--secondary" disabled={delivery.isPending || resetTest.isPending} onClick={() => {
+            clearSearch(); setCpf(example.cpf); setPage(1); setSearch({ cpf: example.cpf, nomeEvento: eventName })
+          }}>CPF {example.cpf} · {example.status.toLowerCase()}</button>)}
           <button type="button" className="button button--secondary" disabled={delivery.isPending || resetTest.isPending} onClick={() => { resetTest.reset(); setConfirmReset(true) }}>Reiniciar entregas de teste</button>
         </div>
         {confirmReset && <div className="kit-delivery-confirm">

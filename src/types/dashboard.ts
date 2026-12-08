@@ -16,6 +16,11 @@ export interface AdminEvent {
   lotes: EventLotOption[]
   somentePainel?: boolean
   cpfsTeste?: string[]
+  origemTeste?: string
+  copiaTesteEm?: string
+  totalParticipantesTeste?: number
+  contagemStatusTeste?: Record<string, number>
+  exemplosTeste?: Array<{ cpf: string; status: string }>
 }
 
 export interface DashboardSummaryMetrics {
