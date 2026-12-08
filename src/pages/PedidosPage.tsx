@@ -87,6 +87,7 @@ function ParticipantDetail({ inscricao, onClose }: { inscricao: Inscricao; onClo
       : 'Sem dados'
 
   const fields = [
+    ['Entrega do kit', order?.kitEntregueEm ? `KIT APROVADO · ${new Date(String(order.kitEntregueEm)).toLocaleString('pt-BR')}` : 'Aguardando entrega'],
     ['Nome completo', text(inscricao.nome)],
     ['E-mail', text(inscricao.email)],
     ['Contato', contact],
