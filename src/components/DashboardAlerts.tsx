@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowUpRight, CheckCircle2, Clock3, RotateCcw } from 'lu
 import { Link } from 'react-router-dom'
 import { adminApi } from '../api/admin'
 import type { DashboardFilters } from '../types/dashboard'
-import { getLowCapacityLots } from '../utils/dashboardAlerts'
+import { getLowCapacityLots, getRemainingLotSlots } from '../utils/dashboardAlerts'
 import { pluralize } from '../utils/formatters'
 
 interface Props {
@@ -54,13 +54,13 @@ export function DashboardAlerts({ filters, pendingOrders }: Props) {
           </Link>
         )}
         {lowLots.map((lote) => (
-          <Link className={`dashboard-alert${lote.vagasReservaveis === 0 ? ' dashboard-alert--danger' : ''}`}
+          <Link className={`dashboard-alert${getRemainingLotSlots(lote) === 0 ? ' dashboard-alert--danger' : ''}`}
             key={lote.id}
             to={`/pedidos?${new URLSearchParams({ nomeEvento: lote.nomeEvento, ...(lote.grupoCapacidade ? {} : { lote: lote.lote }), dataInicio: '', dataFim: '' })}`}>
             <AlertTriangle size={21} aria-hidden="true" />
-            <div><strong>{lote.vagasReservaveis === 0 ? 'Sem vagas disponíveis' : pluralize(lote.vagasReservaveis, 'vaga restante', 'vagas restantes')}</strong>
+            <div><strong>{getRemainingLotSlots(lote) === 0 ? 'Sem vagas disponíveis' : pluralize(getRemainingLotSlots(lote), 'vaga restante', 'vagas restantes')}</strong>
               <p>{lote.nomeEvento} · {lote.distancia} · {lote.grupoCapacidade ? 'Vagas compartilhadas' : lote.lote}</p>
-              <small>Até 10% da capacidade disponível, considerando reservas atuais. Ver pedidos {lote.grupoCapacidade ? 'do evento' : 'do lote'}.</small></div>
+              <small>Até 10% da capacidade disponível, considerando apenas pagamentos aprovados. Ver pedidos {lote.grupoCapacidade ? 'do evento' : 'do lote'}.</small></div>
             <ArrowUpRight size={18} aria-hidden="true" />
           </Link>
         ))}
