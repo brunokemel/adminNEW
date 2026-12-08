@@ -118,6 +118,24 @@ export const adminApi = {
 
   verifyOrderPayment: (id: string | number) => apiFetch<Record<string, unknown>>(`/admin/pedidos/${encodeURIComponent(String(id))}/verificar-pagamento`, { method: 'POST', body: '{}' }),
 
+  confirmKitDelivery: (id: string | number) =>
+    apiFetch<{ id: string; kitEntregueEm: string; message: string }>(`/admin/pedidos/${encodeURIComponent(String(id))}/kit`, {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    }),
+
+  getKitDeliveryEvents: async () =>
+    unwrap<AdminEvent[]>(await apiFetch<unknown>('/admin/entrega-kits/eventos'), ['eventos', 'data']),
+
+  resetKitDeliveryTest: () =>
+    apiFetch<{ message: string; entregasReiniciadas: number }>('/admin/entrega-kits/teste/reiniciar', {
+      method: 'POST',
+      body: JSON.stringify({ confirmacao: 'REINICIAR TESTE DE ENTREGA' }),
+    }),
+
+  getOrderReceipt: (id: string | number) =>
+    getProtectedFile(`/admin/pedidos/${encodeURIComponent(String(id))}/comprovante`),
+
   deleteTestOrder: (id: string | number, confirmation: { codigoPedido: string; nomeEvento: string; lote: string; confirmacao: string; fraseConfirmacao: string }) =>
     apiFetch<{ success: boolean; message: string }>(`/admin/pedidos/${encodeURIComponent(String(id))}/teste`, {
       method: 'DELETE', body: JSON.stringify(confirmation),
