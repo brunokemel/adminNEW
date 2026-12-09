@@ -215,5 +215,8 @@ export interface DashboardFilters {
   busca?: string
   cpf?: string
   pagina?: number
+  email?: string
+  dataNascimento?: string
+  nomeAproximado?: string
   limite?: number
 }

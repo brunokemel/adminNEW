@@ -10,6 +10,15 @@ import { formatCurrency, formatDateTime } from '../utils/formatters'
 import { formatRegistrationNumber, formatShirtSize, formatTeam } from '../utils/participant'
 import './KitDeliveryPage.css'
 
+const searchOptions = {
+  cpf: { label: 'CPF', placeholder: '000.000.000-00', type: 'text', hint: 'Informe os 11 dígitos, com ou sem pontuação.' },
+  dataNascimento: { label: 'Data de nascimento', placeholder: '', type: 'date', hint: 'Informe a data de nascimento completa.' },
+  email: { label: 'E-mail', placeholder: 'participante@exemplo.com', type: 'email', hint: 'Informe o e-mail usado na inscrição.' },
+  nomeAproximado: { label: 'Nome aproximado', placeholder: 'Ex.: Maria Souza', type: 'text', hint: 'Digite parte do nome. A busca aceita acentos diferentes e pequenos erros de digitação.' },
+} as const
+type SearchMode = keyof typeof searchOptions
+type KitSearch = { mode: SearchMode; value: string; nomeEvento: string }
+
 function ReceiptPreview({ order, onClose }: { order: Inscricao; onClose: () => void }) {
   const receipt = useQuery({ queryKey: ['kit-receipt', order.id], queryFn: () => adminApi.getOrderReceipt(order.id), retry: false })
   const [url, setUrl] = useState('')
@@ -42,9 +51,11 @@ function ReceiptPreview({ order, onClose }: { order: Inscricao; onClose: () => v
 export function KitDeliveryPage() {
   const queryClient = useQueryClient()
   const { setHeaderContext } = useOutletContext<{ setHeaderContext: (context: HeaderContext) => void }>()
-  const [cpf, setCpf] = useState('')
+  const [searchMode, setSearchMode] = useState<SearchMode>('cpf')
+  const [searchValue, setSearchValue] = useState('')
+  const [showSearchOptions, setShowSearchOptions] = useState(false)
   const [eventName, setEventName] = useState('')
-  const [search, setSearch] = useState<{ cpf: string; nomeEvento: string } | null>(null)
+  const [search, setSearch] = useState<KitSearch | null>(null)
   const [page, setPage] = useState(1)
   const [formError, setFormError] = useState('')
   const [confirmId, setConfirmId] = useState<string | number | null>(null)
@@ -54,7 +65,7 @@ export function KitDeliveryPage() {
   const testEvent = events.data?.find((event) => event.nomeEvento === eventName && event.somentePainel)
   const orders = useQuery({
     queryKey: ['kit-delivery', search, page],
-    queryFn: () => adminApi.getInscricoes({ nomeEvento: search!.nomeEvento, cpf: search!.cpf, dataInicio: '', dataFim: '', pagina: page, limite: 20 }),
+    queryFn: () => adminApi.getInscricoes({ nomeEvento: search!.nomeEvento, [search!.mode]: search!.value, dataInicio: '', dataFim: '', pagina: page, limite: 20 }),
     enabled: search !== null,
     staleTime: 0,
     refetchInterval: 3000,
@@ -101,17 +112,25 @@ export function KitDeliveryPage() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const digits = cpf.replace(/\D/g, '')
-    if (digits.length !== 11) {
+    const value = searchMode === 'cpf' ? searchValue.replace(/\D/g, '') : searchValue.trim()
+    if (searchMode === 'cpf' && value.length !== 11) {
       setFormError('Informe os 11 dígitos do CPF.')
+      return
+    }
+    if (!value || (searchMode === 'nomeAproximado' && value.replace(/[^\p{L}\p{N}]/gu, '').length < 3)) {
+      setFormError(searchMode === 'nomeAproximado' ? 'Informe pelo menos 3 letras do nome.' : `Informe ${searchOptions[searchMode].label.toLowerCase()}.`)
+      return
+    }
+    if (testEvent && searchMode !== 'cpf') {
+      setFormError('O evento interno de teste usa apenas CPF fictício. Escolha CPF em Pesquisar por.')
       return
     }
     setFormError('')
     setConfirmId(null)
     delivery.reset()
     setPage(1)
-    const next = { cpf: digits, nomeEvento: eventName }
-    if (search?.cpf === next.cpf && search.nomeEvento === next.nomeEvento && page === 1) void orders.refetch()
+    const next = { mode: searchMode, value, nomeEvento: eventName }
+    if (search?.mode === next.mode && search.value === next.value && search.nomeEvento === next.nomeEvento && page === 1) void orders.refetch()
     else setSearch(next)
   }
 
@@ -120,12 +139,16 @@ export function KitDeliveryPage() {
   return (
     <>
       <section className="page-heading kit-page-heading">
-        <div><h1>Entrega de kits</h1><p>Consulta por CPF · Atualização a cada 3 segundos em todas as mesas.</p></div>
+        <div><h1>Entrega de kits</h1><p>Consulta por CPF, nascimento, e-mail ou nome aproximado · Atualização a cada 3 segundos.</p></div>
       </section>
       <form className="filter-panel kit-search" onSubmit={submit}>
-        <div className="field field--event"><label htmlFor="kit-cpf">CPF do participante</label><input id="kit-cpf" inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" maxLength={14} value={cpf} disabled={delivery.isPending} onChange={(event) => { setCpf(event.target.value.replace(/[^\d.-]/g, '')); clearSearch() }} /></div>
+        <div className="kit-search-mode">
+          <button type="button" className="button button--secondary" aria-expanded={showSearchOptions} aria-controls="kit-search-options" disabled={delivery.isPending} onClick={() => setShowSearchOptions(!showSearchOptions)}>Pesquisar por: {searchOptions[searchMode].label}</button>
+          {showSearchOptions && <fieldset id="kit-search-options" className="kit-search-options"><legend>Como deseja pesquisar?</legend>{(Object.keys(searchOptions) as SearchMode[]).map((mode) => <label key={mode}><input type="radio" name="kit-search-mode" value={mode} checked={searchMode === mode} disabled={delivery.isPending} onChange={() => { setSearchMode(mode); setSearchValue(''); setShowSearchOptions(false); clearSearch() }} />{searchOptions[mode].label}</label>)}</fieldset>}
+        </div>
+        <div className="field field--event"><label htmlFor="kit-search-value">{searchOptions[searchMode].label} do participante</label><input key={searchMode} id="kit-search-value" type={searchOptions[searchMode].type} inputMode={searchMode === 'cpf' ? 'numeric' : undefined} autoComplete="off" placeholder={searchOptions[searchMode].placeholder} maxLength={searchMode === 'cpf' ? 14 : searchMode === 'nomeAproximado' ? 120 : 254} required aria-describedby="kit-search-hint" value={searchValue} disabled={delivery.isPending} onChange={(event) => { setSearchValue(searchMode === 'cpf' ? event.target.value.replace(/[^\d.-]/g, '') : event.target.value); clearSearch() }} /><small id="kit-search-hint">{searchOptions[searchMode].hint}</small></div>
         <div className="field field--event"><label htmlFor="kit-event">Evento</label><select id="kit-event" value={eventName} disabled={delivery.isPending} onChange={(event) => { setEventName(event.target.value); clearSearch() }}><option value="">Todos os eventos</option>{events.data?.map((event) => <option key={event.nomeEvento} value={event.nomeEvento}>{event.nomeEvento}</option>)}</select></div>
-        <button className="button button--primary" disabled={delivery.isPending || orders.isFetching}><Search size={18} />{orders.isFetching ? 'Consultando...' : 'Consultar CPF'}</button>
+        <button className="button button--primary" disabled={delivery.isPending || orders.isFetching}><Search size={18} />{orders.isFetching ? 'Consultando...' : 'Pesquisar'}</button>
       </form>
       {testEvent && <section className="panel kit-test-panel" aria-label="Evento interno de teste">
         <h2>Evento interno de teste</h2>
@@ -134,7 +157,7 @@ export function KitDeliveryPage() {
         <p>Sem cobrança ou comprovantes. Escolha um exemplo para conferir a entrega ou o bloqueio pelo status.</p>
         <div className="kit-delivery-actions">
           {testExamples.map((example) => <button key={example.status} type="button" className="button button--secondary" disabled={delivery.isPending || resetTest.isPending} onClick={() => {
-            clearSearch(); setCpf(example.cpf); setPage(1); setSearch({ cpf: example.cpf, nomeEvento: eventName })
+            clearSearch(); setSearchMode('cpf'); setSearchValue(example.cpf); setShowSearchOptions(false); setPage(1); setSearch({ mode: 'cpf', value: example.cpf, nomeEvento: eventName })
           }}>CPF {example.cpf} · {example.status.toLowerCase()}</button>)}
           <button type="button" className="button button--secondary" disabled={delivery.isPending || resetTest.isPending} onClick={() => { resetTest.reset(); setConfirmReset(true) }}>Reiniciar entregas de teste</button>
         </div>
@@ -145,16 +168,16 @@ export function KitDeliveryPage() {
         {resetTest.isError && <p className="form-error" role="alert">{resetTest.error.message}</p>}
         {resetTest.isSuccess && <p className="form-success" role="status">{resetTest.data.message}</p>}
       </section>}
-      {events.isError && <p className="form-error" role="alert">Não foi possível carregar a lista de eventos. A consulta por CPF continua disponível.</p>}
+      {events.isError && <p className="form-error" role="alert">Não foi possível carregar a lista de eventos. A pesquisa continua disponível.</p>}
       {formError && <p className="form-error" role="alert">{formError}</p>}
       {delivery.isError && <p className="form-error" role="alert">{delivery.error.message}</p>}
       {delivery.isSuccess && <p className="form-success" role="status"><CheckCircle2 size={18} />{delivery.data.message}</p>}
-      {!search && <EmptyState title="Consulte um participante" description="Use o CPF completo, com ou sem pontuação. A busca considera todas as datas de compra." />}
+      {!search && <EmptyState title="Consulte um participante" description="Escolha CPF, data de nascimento, e-mail ou nome aproximado. A busca considera todas as datas de compra." />}
       {search && orders.isPending && <p role="status">Buscando inscrições...</p>}
       {search && orders.isError && <ErrorState message={orders.error.message} onRetry={() => void orders.refetch()} />}
       {search && !orders.isError && orders.data && <>
         <div className="kit-results-heading"><p>{orders.data.total} inscrição(ões) encontrada(s)</p><button className="button button--secondary" type="button" disabled={orders.isFetching || delivery.isPending} onClick={() => void orders.refetch()}><RefreshCw size={16} />Atualizar</button></div>
-        {!rows.length && <EmptyState title="Nenhuma inscrição encontrada" description="Confira o CPF e o evento selecionado." />}
+        {!rows.length && <EmptyState title="Nenhuma inscrição encontrada" description="Confira os dados da pesquisa e o evento selecionado." />}
         <div className="kit-delivery-list">
           {rows.map((order) => {
             const delivered = Boolean(order.kitEntregueEm)
@@ -173,7 +196,8 @@ export function KitDeliveryPage() {
               </section>}
               <dl className="participant-details kit-delivery-summary">
                 {[
-                  ['CPF', order.cpf ?? search.cpf], ['Kit / lote', order.lote],
+                  ['CPF', order.cpf ?? (search.mode === 'cpf' ? search.value : 'Não informado')], ['Kit / lote', order.lote],
+                  ['E-mail', String(order.email || 'Não informado')], ['Data de nascimento', String(order.dataNascimento || 'Não informada').replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1')],
                   ['Camisa', formatShirtSize(order)], ['Cor da camisa', order.corCamisa || 'Não informada'],
                   ['Distância', order.distancia ?? 'Não informada'], ['Equipe', formatTeam(order)],
                   ['Pagamento', order.status], ['Total pago', formatCurrency(Number(order.totalPago))],
