@@ -4,7 +4,6 @@
 .kit-test-panel { padding: 16px; margin: 12px 0; border: 1px solid var(--gray-200); }
 .kit-test-panel h2 { margin: 0 0 8px; font-size: 1rem; }
 .kit-test-panel p { font-size: .85rem; overflow-wrap: anywhere; }
-.kit-search { flex-wrap: wrap; gap: 10px; padding: 12px; margin-bottom: 12px; }
 .kit-results-heading, .kit-pagination, .kit-delivery-actions {
   display: flex;
   align-items: center;
@@ -46,8 +45,29 @@
   .kit-delivery-actions .button { flex: 1 1 140px; width: auto; padding-left: 10px; padding-right: 10px; font-size: .78rem; }
 }
 
-.kit-search-mode { flex-basis: 100%; }
-.kit-search-options { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0 0; padding: 10px; border: 1px solid var(--gray-200); border-radius: 8px; }
-.kit-search-options legend, .kit-search-options label, .kit-search .field small { font-size: .8rem; }
-.kit-search-options label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.kit-search-options input { width: auto; }
+.filter-panel.kit-search {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.kit-search .field { min-width: 0; width: 100%; gap: 6px; }
+.kit-search .field input, .kit-search .field select, .kit-search > .button {
+  height: 44px;
+  min-height: 44px;
+  border-radius: 8px;
+  font-size: .85rem;
+}
+.kit-search .field select { padding-right: 28px; cursor: pointer; }
+.kit-search > .button { min-width: 132px; padding: 0 18px; white-space: nowrap; }
+.kit-search-hint { grid-column: 1 / -1; margin: 0; color: var(--gray-500); font-size: .75rem; line-height: 1.5; }
+@media (max-width: 1100px) {
+  .filter-panel.kit-search { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .kit-search > .button { justify-self: stretch; }
+}
+@media (max-width: 640px) {
+  .filter-panel.kit-search { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .kit-search > .button { width: 100%; }
+}
