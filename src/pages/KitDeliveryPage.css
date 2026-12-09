@@ -45,3 +45,9 @@
   .kit-search .field { min-width: 0; width: 100%; }
   .kit-delivery-actions .button { flex: 1 1 140px; width: auto; padding-left: 10px; padding-right: 10px; font-size: .78rem; }
 }
+
+.kit-search-mode { flex-basis: 100%; }
+.kit-search-options { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0 0; padding: 10px; border: 1px solid var(--gray-200); border-radius: 8px; }
+.kit-search-options legend, .kit-search-options label, .kit-search .field small { font-size: .8rem; }
+.kit-search-options label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.kit-search-options input { width: auto; }
