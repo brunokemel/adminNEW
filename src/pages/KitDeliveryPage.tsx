@@ -53,7 +53,6 @@ export function KitDeliveryPage() {
   const { setHeaderContext } = useOutletContext<{ setHeaderContext: (context: HeaderContext) => void }>()
   const [searchMode, setSearchMode] = useState<SearchMode>('cpf')
   const [searchValue, setSearchValue] = useState('')
-  const [showSearchOptions, setShowSearchOptions] = useState(false)
   const [eventName, setEventName] = useState('')
   const [search, setSearch] = useState<KitSearch | null>(null)
   const [page, setPage] = useState(1)
@@ -142,13 +141,16 @@ export function KitDeliveryPage() {
         <div><h1>Entrega de kits</h1><p>Consulta por CPF, nascimento, e-mail ou nome aproximado · Atualização a cada 3 segundos.</p></div>
       </section>
       <form className="filter-panel kit-search" onSubmit={submit}>
-        <div className="kit-search-mode">
-          <button type="button" className="button button--secondary" aria-expanded={showSearchOptions} aria-controls="kit-search-options" disabled={delivery.isPending} onClick={() => setShowSearchOptions(!showSearchOptions)}>Pesquisar por: {searchOptions[searchMode].label}</button>
-          {showSearchOptions && <fieldset id="kit-search-options" className="kit-search-options"><legend>Como deseja pesquisar?</legend>{(Object.keys(searchOptions) as SearchMode[]).map((mode) => <label key={mode}><input type="radio" name="kit-search-mode" value={mode} checked={searchMode === mode} disabled={delivery.isPending} onChange={() => { setSearchMode(mode); setSearchValue(''); setShowSearchOptions(false); clearSearch() }} />{searchOptions[mode].label}</label>)}</fieldset>}
+        <div className="field kit-search-type">
+          <label htmlFor="kit-search-type">Pesquisar por</label>
+          <select id="kit-search-type" value={searchMode} disabled={delivery.isPending} onChange={(event) => { setSearchMode(event.target.value as SearchMode); setSearchValue(''); clearSearch() }}>
+            {(Object.keys(searchOptions) as SearchMode[]).map((mode) => <option key={mode} value={mode}>{searchOptions[mode].label}</option>)}
+          </select>
         </div>
-        <div className="field field--event"><label htmlFor="kit-search-value">{searchOptions[searchMode].label} do participante</label><input key={searchMode} id="kit-search-value" type={searchOptions[searchMode].type} inputMode={searchMode === 'cpf' ? 'numeric' : undefined} autoComplete="off" placeholder={searchOptions[searchMode].placeholder} maxLength={searchMode === 'cpf' ? 14 : searchMode === 'nomeAproximado' ? 120 : 254} required aria-describedby="kit-search-hint" value={searchValue} disabled={delivery.isPending} onChange={(event) => { setSearchValue(searchMode === 'cpf' ? event.target.value.replace(/[^\d.-]/g, '') : event.target.value); clearSearch() }} /><small id="kit-search-hint">{searchOptions[searchMode].hint}</small></div>
+        <div className="field field--event"><label htmlFor="kit-search-value">{searchOptions[searchMode].label}</label><input key={searchMode} id="kit-search-value" type={searchOptions[searchMode].type} inputMode={searchMode === 'cpf' ? 'numeric' : undefined} autoComplete="off" placeholder={searchOptions[searchMode].placeholder} maxLength={searchMode === 'cpf' ? 14 : searchMode === 'nomeAproximado' ? 120 : 254} required aria-describedby="kit-search-hint" value={searchValue} disabled={delivery.isPending} onChange={(event) => { setSearchValue(searchMode === 'cpf' ? event.target.value.replace(/[^\d.-]/g, '') : event.target.value); clearSearch() }} /></div>
         <div className="field field--event"><label htmlFor="kit-event">Evento</label><select id="kit-event" value={eventName} disabled={delivery.isPending} onChange={(event) => { setEventName(event.target.value); clearSearch() }}><option value="">Todos os eventos</option>{events.data?.map((event) => <option key={event.nomeEvento} value={event.nomeEvento}>{event.nomeEvento}</option>)}</select></div>
         <button className="button button--primary" disabled={delivery.isPending || orders.isFetching}><Search size={18} />{orders.isFetching ? 'Consultando...' : 'Pesquisar'}</button>
+        <p id="kit-search-hint" className="kit-search-hint">{searchOptions[searchMode].hint}</p>
       </form>
       {testEvent && <section className="panel kit-test-panel" aria-label="Evento interno de teste">
         <h2>Evento interno de teste</h2>
@@ -157,7 +159,7 @@ export function KitDeliveryPage() {
         <p>Sem cobrança ou comprovantes. Escolha um exemplo para conferir a entrega ou o bloqueio pelo status.</p>
         <div className="kit-delivery-actions">
           {testExamples.map((example) => <button key={example.status} type="button" className="button button--secondary" disabled={delivery.isPending || resetTest.isPending} onClick={() => {
-            clearSearch(); setSearchMode('cpf'); setSearchValue(example.cpf); setShowSearchOptions(false); setPage(1); setSearch({ mode: 'cpf', value: example.cpf, nomeEvento: eventName })
+            clearSearch(); setSearchMode('cpf'); setSearchValue(example.cpf); setPage(1); setSearch({ mode: 'cpf', value: example.cpf, nomeEvento: eventName })
           }}>CPF {example.cpf} · {example.status.toLowerCase()}</button>)}
           <button type="button" className="button button--secondary" disabled={delivery.isPending || resetTest.isPending} onClick={() => { resetTest.reset(); setConfirmReset(true) }}>Reiniciar entregas de teste</button>
         </div>
