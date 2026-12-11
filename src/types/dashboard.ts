@@ -13,14 +13,14 @@ export interface EventLotOption {
 
 export interface AdminEvent {
   nomeEvento: string
-  lotes: EventLotOption[]
-  somentePainel?: boolean
   cpfsTeste?: string[]
   origemTeste?: string
+  contagemStatusTeste?: Record<string, number>
+  somentePainel?: boolean
   copiaTesteEm?: string
   totalParticipantesTeste?: number
-  contagemStatusTeste?: Record<string, number>
   exemplosTeste?: Array<{ cpf: string; status: string }>
+  lotes: EventLotOption[]
 }
 
 export interface DashboardSummaryMetrics {
@@ -122,8 +122,9 @@ export interface Inscricao {
   pagamentoVerificadoEm?: string | null
   pagamentoSincronizadoEm?: string | null
   resultadoVerificacaoPagamento?: string | null
-  kitEntregueEm?: string | null
   somenteTeste?: boolean
+  kitEntregueEm?: string | null
+  atualizadoEm?: string
   nomeNaCamisa?: string
   corCamisa?: string
   itens?: Array<{ id: string; titulo: string; quantidade: number }>

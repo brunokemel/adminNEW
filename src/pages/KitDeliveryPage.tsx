@@ -9,6 +9,8 @@ import type { Inscricao, InscricoesResponse } from '../types/dashboard'
 import { formatCurrency, formatDateTime } from '../utils/formatters'
 import { formatRegistrationNumber, formatShirtSize, formatTeam } from '../utils/participant'
 import './KitDeliveryPage.css'
+import { KitOrderManagement } from '../components/KitOrderManagement'
+import { kitDeliveryPayload } from '../utils/kitDelivery'
 
 const searchOptions = {
   cpf: { label: 'CPF', placeholder: '000.000.000-00', type: 'text', hint: 'Informe os 11 dígitos, com ou sem pontuação.' },
@@ -58,7 +60,10 @@ export function KitDeliveryPage() {
   const [page, setPage] = useState(1)
   const [formError, setFormError] = useState('')
   const [confirmId, setConfirmId] = useState<string | number | null>(null)
+  const [confirmVersion, setConfirmVersion] = useState<string | undefined>()
   const [receiptOrder, setReceiptOrder] = useState<Inscricao | null>(null)
+  const [management, setManagement] = useState<{ order: Inscricao; mode: 'edit' | 'transfer' } | null>(null)
+  const [managementMessage, setManagementMessage] = useState('')
   const [confirmReset, setConfirmReset] = useState(false)
   const events = useQuery({ queryKey: ['kit-delivery-events'], queryFn: adminApi.getKitDeliveryEvents })
   const testEvent = events.data?.find((event) => event.nomeEvento === eventName && event.somentePainel)
@@ -106,11 +111,15 @@ export function KitDeliveryPage() {
     setConfirmId(null)
     setReceiptOrder(null)
     setFormError('')
+    setManagementMessage('')
+    setConfirmReset(false)
+    resetTest.reset()
     delivery.reset()
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (testEvent && searchMode !== 'cpf') { setFormError('O evento interno permite somente consulta por CPF fictício.'); return }
     const value = searchMode === 'cpf' ? searchValue.replace(/\D/g, '') : searchValue.trim()
     if (searchMode === 'cpf' && value.length !== 11) {
       setFormError('Informe os 11 dígitos do CPF.')
@@ -118,10 +127,6 @@ export function KitDeliveryPage() {
     }
     if (!value || (searchMode === 'nomeAproximado' && value.replace(/[^\p{L}\p{N}]/gu, '').length < 3)) {
       setFormError(searchMode === 'nomeAproximado' ? 'Informe pelo menos 3 letras do nome.' : `Informe ${searchOptions[searchMode].label.toLowerCase()}.`)
-      return
-    }
-    if (testEvent && searchMode !== 'cpf') {
-      setFormError('O evento interno de teste usa apenas CPF fictício. Escolha CPF em Pesquisar por.')
       return
     }
     setFormError('')
@@ -149,9 +154,10 @@ export function KitDeliveryPage() {
         </div>
         <div className="field field--event"><label htmlFor="kit-search-value">{searchOptions[searchMode].label}</label><input key={searchMode} id="kit-search-value" type={searchOptions[searchMode].type} inputMode={searchMode === 'cpf' ? 'numeric' : undefined} autoComplete="off" placeholder={searchOptions[searchMode].placeholder} maxLength={searchMode === 'cpf' ? 14 : searchMode === 'nomeAproximado' ? 120 : 254} required aria-describedby="kit-search-hint" value={searchValue} disabled={delivery.isPending} onChange={(event) => { setSearchValue(searchMode === 'cpf' ? event.target.value.replace(/[^\d.-]/g, '') : event.target.value); clearSearch() }} /></div>
         <div className="field field--event"><label htmlFor="kit-event">Evento</label><select id="kit-event" value={eventName} disabled={delivery.isPending} onChange={(event) => { setEventName(event.target.value); clearSearch() }}><option value="">Todos os eventos</option>{events.data?.map((event) => <option key={event.nomeEvento} value={event.nomeEvento}>{event.nomeEvento}</option>)}</select></div>
-        <button className="button button--primary" disabled={delivery.isPending || orders.isFetching}><Search size={18} />{orders.isFetching ? 'Consultando...' : 'Pesquisar'}</button>
+        <button className="button button--primary" disabled={delivery.isPending || resetTest.isPending || orders.isFetching}><Search size={18} />{orders.isFetching ? 'Consultando...' : 'Pesquisar'}</button>
         <p id="kit-search-hint" className="kit-search-hint">{searchOptions[searchMode].hint}</p>
       </form>
+      {events.isError && <p className="form-error" role="alert">Não foi possível carregar a lista de eventos. A pesquisa continua disponível.</p>}
       {testEvent && <section className="panel kit-test-panel" aria-label="Evento interno de teste">
         <h2>Evento interno de teste</h2>
         <p>{testEvent.totalParticipantesTeste ?? testEvent.cpfsTeste?.length} participantes fictícios para testar entregas entre mesas. CPFs de {testEvent.cpfsTeste?.[0]} a {testEvent.cpfsTeste?.at(-1)}.</p>
@@ -170,8 +176,8 @@ export function KitDeliveryPage() {
         {resetTest.isError && <p className="form-error" role="alert">{resetTest.error.message}</p>}
         {resetTest.isSuccess && <p className="form-success" role="status">{resetTest.data.message}</p>}
       </section>}
-      {events.isError && <p className="form-error" role="alert">Não foi possível carregar a lista de eventos. A pesquisa continua disponível.</p>}
       {formError && <p className="form-error" role="alert">{formError}</p>}
+      {managementMessage && <p className="form-success" role="status">{managementMessage}</p>}
       {delivery.isError && <p className="form-error" role="alert">{delivery.error.message}</p>}
       {delivery.isSuccess && <p className="form-success" role="status"><CheckCircle2 size={18} />{delivery.data.message}</p>}
       {!search && <EmptyState title="Consulte um participante" description="Escolha CPF, data de nascimento, e-mail ou nome aproximado. A busca considera todas as datas de compra." />}
@@ -187,14 +193,17 @@ export function KitDeliveryPage() {
             return <article className="panel kit-delivery-card" key={order.id}>
               <header className="panel__header"><div><p className="eyebrow">Inscrição {formatRegistrationNumber(order)}</p><h2>{order.nome}</h2><p>{order.nomeEvento}</p></div><span className={`status-badge status-badge--${delivered ? 'APROVADO' : 'PENDENTE'}`}>{delivered ? 'KIT APROVADO' : 'AGUARDANDO ENTREGA'}</span></header>
               <div className="kit-delivery-actions">
+                {eligible && !order.somenteTeste && <><button type="button" className="button button--secondary" disabled={delivery.isPending} onClick={() => { setConfirmId(null); setManagementMessage(''); setManagement({ order, mode: 'edit' }) }}>Editar dados do kit</button><button type="button" className="button button--secondary" disabled={delivery.isPending} onClick={() => { setConfirmId(null); setManagementMessage(''); setManagement({ order, mode: 'transfer' }) }}>Repassar inscrição</button></>}
                 <button type="button" className="button button--secondary" disabled={order.somenteTeste || order.status !== 'APROVADO' || !order.numeroInscricao} onClick={() => setReceiptOrder(order)}><FileText size={17} />Ver comprovante</button>
-                {eligible && confirmId !== order.id && <button type="button" className="button button--primary" disabled={delivery.isPending || resetTest.isPending} onClick={() => { delivery.reset(); setConfirmId(order.id) }}><PackageCheck size={18} />Aprovar entrega</button>}
+                {eligible && confirmId !== order.id && <button type="button" className="button button--primary" disabled={delivery.isPending || resetTest.isPending || orders.isFetching} onClick={() => { delivery.reset(); setConfirmVersion(order.atualizadoEm); setConfirmId(order.id) }}><PackageCheck size={18} />Aprovar entrega</button>}
                 {delivered && <p className="kit-delivery-done"><CheckCircle2 size={18} />Entregue em {formatDateTime(order.kitEntregueEm!)}</p>}
               </div>
               {!delivered && order.status !== 'APROVADO' && <p className="form-error">Entrega bloqueada: pagamento {order.status.toLowerCase()}.</p>}
               {eligible && confirmId === order.id && <section className="kit-delivery-confirm" aria-label="Confirmar entrega">
                 <h3>Confirmar entrega para {order.nome}?</h3><p>{order.nomeEvento} · {order.lote} · Camisa {formatShirtSize(order)}. Confirme após entregar o kit ao participante.</p>
-                <div className="kit-delivery-actions"><button type="button" className="button button--primary" disabled={delivery.isPending || resetTest.isPending} onClick={() => delivery.mutate(order.id)}>{delivery.isPending ? 'Registrando...' : 'Confirmar entrega'}</button><button type="button" className="button button--secondary" disabled={delivery.isPending} onClick={() => setConfirmId(null)}>Cancelar</button></div>
+                <div className="kit-delivery-actions"><button type="button" className="button button--primary" disabled={delivery.isPending || resetTest.isPending || orders.isFetching || (!order.somenteTeste && (!confirmVersion || confirmVersion !== order.atualizadoEm))} onClick={() => delivery.mutate(kitDeliveryPayload(order, confirmVersion))}>{delivery.isPending ? 'Registrando...' : 'Confirmar entrega'}</button><button type="button" className="button button--secondary" disabled={delivery.isPending} onClick={() => setConfirmId(null)}>Cancelar</button></div>
+                {!order.somenteTeste && !order.atualizadoEm && <p className="form-error">Atualize a API para confirmar a entrega com conferência do titular.</p>}
+                {confirmVersion && confirmVersion !== order.atualizadoEm && <p className="form-error">Os dados foram alterados. Cancele e confira o titular novamente.</p>}
               </section>}
               <dl className="participant-details kit-delivery-summary">
                 {[
@@ -223,6 +232,12 @@ export function KitDeliveryPage() {
         {orders.data.totalPaginas > 1 && <nav className="kit-pagination" aria-label="Páginas de inscrições"><button className="button button--secondary" type="button" disabled={page <= 1 || orders.isFetching || delivery.isPending} onClick={() => { setConfirmId(null); setPage(page - 1) }}>Anterior</button><span>Página {page} de {orders.data.totalPaginas}</span><button className="button button--secondary" type="button" disabled={page >= orders.data.totalPaginas || orders.isFetching || delivery.isPending} onClick={() => { setConfirmId(null); setPage(page + 1) }}>Próxima</button></nav>}
       </>}
       {receiptOrder && <ReceiptPreview key={receiptOrder.id} order={receiptOrder} onClose={() => setReceiptOrder(null)} />}
+      {management && <KitOrderManagement key={`${management.order.id}-${management.mode}`} {...management} onClose={() => setManagement(null)} onSaved={async (message) => {
+        setManagementMessage(message)
+        setReceiptOrder(null)
+        queryClient.removeQueries({ queryKey: ['kit-receipt', management.order.id] })
+        await Promise.all(['kit-delivery', 'order-detail', 'pedidos-page', 'inscricoes', 'dashboard-summary', 'evento-equipas'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
+      }} />}
     </>
   )
 }

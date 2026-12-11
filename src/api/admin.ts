@@ -17,6 +17,7 @@ import type {
   StatusLote,
 } from '../types/events'
 import { apiFetch, downloadProtectedFile, getProtectedFile } from './http'
+import type { KitDetailsPayload, TransferOrderPayload, OrderManagementResult } from '../types/orderManagement'
 
 const unwrap = <T>(payload: unknown, keys: string[]): T => {
   if (payload && typeof payload === 'object') {
@@ -47,6 +48,13 @@ export const adminApi = {
 
   getEvents: async () =>
     unwrap<AdminEvent[]>(await apiFetch<unknown>('/admin/dashboard/eventos'), ['eventos', 'data']),
+
+  getKitDeliveryEvents: async () =>
+    unwrap<AdminEvent[]>(await apiFetch<unknown>('/admin/entrega-kits/eventos'), ['eventos', 'data']),
+
+  resetKitDeliveryTest: () => apiFetch<{ message: string; entregasReiniciadas: number }>('/admin/entrega-kits/teste/reiniciar', {
+    method: 'POST', body: JSON.stringify({ confirmacao: 'REINICIAR TESTE DE ENTREGA' }),
+  }),
 
   getSummary: async (filters: DashboardFilters) =>
     unwrap<DashboardResponse>(
@@ -118,23 +126,24 @@ export const adminApi = {
 
   verifyOrderPayment: (id: string | number) => apiFetch<Record<string, unknown>>(`/admin/pedidos/${encodeURIComponent(String(id))}/verificar-pagamento`, { method: 'POST', body: '{}' }),
 
-  confirmKitDelivery: (id: string | number) =>
+  confirmKitDelivery: ({ id, esperadoAtualizadoEm }: { id: string | number; esperadoAtualizadoEm?: string }) =>
     apiFetch<{ id: string; kitEntregueEm: string; message: string }>(`/admin/pedidos/${encodeURIComponent(String(id))}/kit`, {
       method: 'PATCH',
-      body: JSON.stringify({}),
-    }),
-
-  getKitDeliveryEvents: async () =>
-    unwrap<AdminEvent[]>(await apiFetch<unknown>('/admin/entrega-kits/eventos'), ['eventos', 'data']),
-
-  resetKitDeliveryTest: () =>
-    apiFetch<{ message: string; entregasReiniciadas: number }>('/admin/entrega-kits/teste/reiniciar', {
-      method: 'POST',
-      body: JSON.stringify({ confirmacao: 'REINICIAR TESTE DE ENTREGA' }),
+      body: JSON.stringify({ esperadoAtualizadoEm }),
     }),
 
   getOrderReceipt: (id: string | number) =>
     getProtectedFile(`/admin/pedidos/${encodeURIComponent(String(id))}/comprovante`),
+
+  updateKitDetails: (id: string | number, payload: KitDetailsPayload) =>
+    apiFetch<OrderManagementResult>(`/admin/pedidos/${encodeURIComponent(String(id))}/dados-kit`, {
+      method: 'PATCH', body: JSON.stringify(payload),
+    }),
+
+  transferOrder: (id: string | number, payload: TransferOrderPayload) =>
+    apiFetch<OrderManagementResult>(`/admin/pedidos/${encodeURIComponent(String(id))}/repasse`, {
+      method: 'POST', body: JSON.stringify(payload),
+    }),
 
   deleteTestOrder: (id: string | number, confirmation: { codigoPedido: string; nomeEvento: string; lote: string; confirmacao: string; fraseConfirmacao: string }) =>
     apiFetch<{ success: boolean; message: string }>(`/admin/pedidos/${encodeURIComponent(String(id))}/teste`, {
