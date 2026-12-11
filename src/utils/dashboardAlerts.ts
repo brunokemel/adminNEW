@@ -1,5 +1,9 @@
 import type { StatusLote } from '../types/events'
 
+export function getRemainingLotSlots(lote: StatusLote) {
+  return Math.max(0, lote.vagasRestantesTotal ?? lote.vagasRestantes)
+}
+
 export function getLowCapacityLots(lotes: StatusLote[], now = Date.now()) {
   const seen = new Set<string>()
   return lotes.filter((lote) => {
@@ -9,10 +13,10 @@ export function getLowCapacityLots(lotes: StatusLote[], now = Date.now()) {
       (lote.dataInicio && new Date(lote.dataInicio).getTime() > now) ||
       (lote.dataFim && new Date(lote.dataFim).getTime() < now)
     )) return false
-    if (lote.vagasReservaveis > capacity * 0.1) return false
+    if (getRemainingLotSlots(lote) > capacity * 0.1) return false
     const key = JSON.stringify([lote.nomeEvento, lote.distancia, lote.grupoCapacidade ?? lote.id])
     if (seen.has(key)) return false
     seen.add(key)
     return true
-  }).sort((a, b) => a.vagasReservaveis - b.vagasReservaveis)
+  }).sort((a, b) => getRemainingLotSlots(a) - getRemainingLotSlots(b))
 }

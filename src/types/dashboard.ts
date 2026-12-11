@@ -13,6 +13,10 @@ export interface EventLotOption {
 
 export interface AdminEvent {
   nomeEvento: string
+  somentePainel?: boolean
+  copiaTesteEm?: string
+  totalParticipantesTeste?: number
+  exemplosTeste?: Array<{ cpf: string; status: string }>
   lotes: EventLotOption[]
 }
 
@@ -108,12 +112,19 @@ export interface Inscricao {
   comprovanteEnviado?: boolean | null
   status: string
   criadoEm: string
+  cpf?: string
   aprovadoEm?: string | null
   dataPagamento?: string | null
   dataPagamentoEstimada?: boolean
   pagamentoVerificadoEm?: string | null
   pagamentoSincronizadoEm?: string | null
   resultadoVerificacaoPagamento?: string | null
+  somenteTeste?: boolean
+  kitEntregueEm?: string | null
+  atualizadoEm?: string
+  nomeNaCamisa?: string
+  corCamisa?: string
+  itens?: Array<{ id: string; titulo: string; quantidade: number }>
   [key: string]: unknown
 }
 
@@ -200,6 +211,10 @@ export interface DashboardFilters {
   status?: 'PENDENTE' | 'APROVADO' | 'REJEITADO' | 'CANCELADO' | ''
   lote?: string
   busca?: string
+  cpf?: string
   pagina?: number
+  email?: string
+  dataNascimento?: string
+  nomeAproximado?: string
   limite?: number
 }

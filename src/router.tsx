@@ -11,6 +11,7 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { PedidosPage } from './pages/PedidosPage'
 import { RefundsPage } from './pages/RefundsPage'
 import { MonthlyBalancePage } from './pages/MonthlyBalancePage'
+import { KitDeliveryPage } from './pages/KitDeliveryPage'
 
 export const router = createBrowserRouter([
   {
@@ -25,6 +26,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <DashboardPage /> },
           { path: '/pedidos', element: <PedidosPage /> },
+          { path: '/entrega-kits', element: <KitDeliveryPage /> },
           { path: '/balanco-mensal', element: <MonthlyBalancePage /> },
           { path: '/reembolsos', element: <RefundsPage /> },
           { path: '/novo-evento', element: <EventsPage /> },
