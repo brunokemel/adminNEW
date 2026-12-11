@@ -49,10 +49,10 @@ export const adminApi = {
   getEvents: async () =>
     unwrap<AdminEvent[]>(await apiFetch<unknown>('/admin/dashboard/eventos'), ['eventos', 'data']),
 
-  getKitEvents: async () =>
+  getKitDeliveryEvents: async () =>
     unwrap<AdminEvent[]>(await apiFetch<unknown>('/admin/entrega-kits/eventos'), ['eventos', 'data']),
 
-  resetKitTest: () => apiFetch<{ message: string }>('/admin/entrega-kits/teste/reiniciar', {
+  resetKitDeliveryTest: () => apiFetch<{ message: string; entregasReiniciadas: number }>('/admin/entrega-kits/teste/reiniciar', {
     method: 'POST', body: JSON.stringify({ confirmacao: 'REINICIAR TESTE DE ENTREGA' }),
   }),
 

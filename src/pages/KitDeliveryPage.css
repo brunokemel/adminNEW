@@ -1,6 +1,9 @@
 .kit-page-heading { margin-bottom: 12px; }
 .kit-page-heading h1 { font-size: 1.6rem; margin-bottom: 4px; }
 .kit-page-heading p { margin: 0; font-size: .85rem; }
+.kit-test-panel { padding: 16px; margin: 12px 0; border: 1px solid var(--gray-200); }
+.kit-test-panel h2 { margin: 0 0 8px; font-size: 1rem; }
+.kit-test-panel p { font-size: .85rem; overflow-wrap: anywhere; }
 .kit-results-heading, .kit-pagination, .kit-delivery-actions {
   display: flex;
   align-items: center;

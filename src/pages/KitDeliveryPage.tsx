@@ -64,16 +64,9 @@ export function KitDeliveryPage() {
   const [receiptOrder, setReceiptOrder] = useState<Inscricao | null>(null)
   const [management, setManagement] = useState<{ order: Inscricao; mode: 'edit' | 'transfer' } | null>(null)
   const [managementMessage, setManagementMessage] = useState('')
-  const events = useQuery({ queryKey: ['kit-events'], queryFn: adminApi.getKitEvents })
+  const [confirmReset, setConfirmReset] = useState(false)
+  const events = useQuery({ queryKey: ['kit-delivery-events'], queryFn: adminApi.getKitDeliveryEvents })
   const testEvent = events.data?.find((event) => event.nomeEvento === eventName && event.somentePainel)
-  const resetTest = useMutation({
-    mutationFn: adminApi.resetKitTest,
-    onSuccess: async (result) => {
-      setConfirmId(null)
-      setManagementMessage(result.message)
-      await queryClient.invalidateQueries({ queryKey: ['kit-delivery'] })
-    },
-  })
   const orders = useQuery({
     queryKey: ['kit-delivery', search, page],
     queryFn: () => adminApi.getInscricoes({ nomeEvento: search!.nomeEvento, [search!.mode]: search!.value, dataInicio: '', dataFim: '', pagina: page, limite: 20 }),
@@ -98,6 +91,15 @@ export function KitDeliveryPage() {
       await Promise.all(['kit-delivery', 'order-detail', 'pedidos-page', 'inscricoes'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
     },
   })
+  const resetTest = useMutation({
+    mutationFn: adminApi.resetKitDeliveryTest,
+    onSuccess: async () => {
+      setConfirmReset(false)
+      setConfirmId(null)
+      delivery.reset()
+      await queryClient.invalidateQueries({ queryKey: ['kit-delivery'] })
+    },
+  })
 
   useEffect(() => {
     setHeaderContext({ updatedAt: orders.dataUpdatedAt ? new Date(orders.dataUpdatedAt).toISOString() : undefined, isFetching: orders.isFetching })
@@ -110,6 +112,8 @@ export function KitDeliveryPage() {
     setReceiptOrder(null)
     setFormError('')
     setManagementMessage('')
+    setConfirmReset(false)
+    resetTest.reset()
     delivery.reset()
   }
 
@@ -135,6 +139,7 @@ export function KitDeliveryPage() {
   }
 
   const rows = orders.data?.inscricoes ?? []
+  const testExamples = testEvent?.exemplosTeste ?? (testEvent?.cpfsTeste?.[0] ? [{ cpf: testEvent.cpfsTeste[0], status: 'APROVADO' }] : [])
   return (
     <>
       <section className="page-heading kit-page-heading">
@@ -149,18 +154,27 @@ export function KitDeliveryPage() {
         </div>
         <div className="field field--event"><label htmlFor="kit-search-value">{searchOptions[searchMode].label}</label><input key={searchMode} id="kit-search-value" type={searchOptions[searchMode].type} inputMode={searchMode === 'cpf' ? 'numeric' : undefined} autoComplete="off" placeholder={searchOptions[searchMode].placeholder} maxLength={searchMode === 'cpf' ? 14 : searchMode === 'nomeAproximado' ? 120 : 254} required aria-describedby="kit-search-hint" value={searchValue} disabled={delivery.isPending} onChange={(event) => { setSearchValue(searchMode === 'cpf' ? event.target.value.replace(/[^\d.-]/g, '') : event.target.value); clearSearch() }} /></div>
         <div className="field field--event"><label htmlFor="kit-event">Evento</label><select id="kit-event" value={eventName} disabled={delivery.isPending} onChange={(event) => { setEventName(event.target.value); clearSearch() }}><option value="">Todos os eventos</option>{events.data?.map((event) => <option key={event.nomeEvento} value={event.nomeEvento}>{event.nomeEvento}</option>)}</select></div>
-        <button className="button button--primary" disabled={delivery.isPending || orders.isFetching}><Search size={18} />{orders.isFetching ? 'Consultando...' : 'Pesquisar'}</button>
+        <button className="button button--primary" disabled={delivery.isPending || resetTest.isPending || orders.isFetching}><Search size={18} />{orders.isFetching ? 'Consultando...' : 'Pesquisar'}</button>
         <p id="kit-search-hint" className="kit-search-hint">{searchOptions[searchMode].hint}</p>
       </form>
       {events.isError && <p className="form-error" role="alert">Não foi possível carregar a lista de eventos. A pesquisa continua disponível.</p>}
-      {testEvent && <section className="panel">
+      {testEvent && <section className="panel kit-test-panel" aria-label="Evento interno de teste">
         <h2>Evento interno de teste</h2>
-        <p>{testEvent.totalParticipantesTeste} participantes fictícios · Cópia: {testEvent.copiaTesteEm ? formatDateTime(testEvent.copiaTesteEm) : 'Não informada'}. Consulta somente por CPF.</p>
-        <p>{testEvent.exemplosTeste?.map((example) => `${example.status}: ${example.cpf}`).join(' · ')}</p>
-        <button type="button" className="button button--secondary" disabled={resetTest.isPending || delivery.isPending} onClick={() => {
-          if (window.confirm('Reiniciar todas as entregas fictícias do evento interno?')) resetTest.mutate()
-        }}>{resetTest.isPending ? 'Reiniciando...' : 'Reiniciar entregas de teste'}</button>
+        <p>{testEvent.totalParticipantesTeste ?? testEvent.cpfsTeste?.length} participantes fictícios para testar entregas entre mesas. CPFs de {testEvent.cpfsTeste?.[0]} a {testEvent.cpfsTeste?.at(-1)}.</p>
+        {testEvent.origemTeste && <p>Base: {testEvent.origemTeste}{testEvent.copiaTesteEm ? ` · Cópia de ${formatDateTime(testEvent.copiaTesteEm)}` : ''}. Kits, distâncias e status reproduzem a corrida; nomes e CPFs são fictícios.</p>}
+        <p>Sem cobrança ou comprovantes. Escolha um exemplo para conferir a entrega ou o bloqueio pelo status.</p>
+        <div className="kit-delivery-actions">
+          {testExamples.map((example) => <button key={example.status} type="button" className="button button--secondary" disabled={delivery.isPending || resetTest.isPending} onClick={() => {
+            clearSearch(); setSearchMode('cpf'); setSearchValue(example.cpf); setPage(1); setSearch({ mode: 'cpf', value: example.cpf, nomeEvento: eventName })
+          }}>CPF {example.cpf} · {example.status.toLowerCase()}</button>)}
+          <button type="button" className="button button--secondary" disabled={delivery.isPending || resetTest.isPending} onClick={() => { resetTest.reset(); setConfirmReset(true) }}>Reiniciar entregas de teste</button>
+        </div>
+        {confirmReset && <div className="kit-delivery-confirm">
+          <p>Reiniciar as entregas fictícias em todas as mesas?</p>
+          <div className="kit-delivery-actions"><button type="button" className="button button--primary" disabled={resetTest.isPending} onClick={() => resetTest.mutate()}>{resetTest.isPending ? 'Reiniciando...' : 'Confirmar reinício'}</button><button type="button" className="button button--secondary" disabled={resetTest.isPending} onClick={() => setConfirmReset(false)}>Cancelar</button></div>
+        </div>}
         {resetTest.isError && <p className="form-error" role="alert">{resetTest.error.message}</p>}
+        {resetTest.isSuccess && <p className="form-success" role="status">{resetTest.data.message}</p>}
       </section>}
       {formError && <p className="form-error" role="alert">{formError}</p>}
       {managementMessage && <p className="form-success" role="status">{managementMessage}</p>}
@@ -181,13 +195,13 @@ export function KitDeliveryPage() {
               <div className="kit-delivery-actions">
                 {eligible && !order.somenteTeste && <><button type="button" className="button button--secondary" disabled={delivery.isPending} onClick={() => { setConfirmId(null); setManagementMessage(''); setManagement({ order, mode: 'edit' }) }}>Editar dados do kit</button><button type="button" className="button button--secondary" disabled={delivery.isPending} onClick={() => { setConfirmId(null); setManagementMessage(''); setManagement({ order, mode: 'transfer' }) }}>Repassar inscrição</button></>}
                 <button type="button" className="button button--secondary" disabled={order.somenteTeste || order.status !== 'APROVADO' || !order.numeroInscricao} onClick={() => setReceiptOrder(order)}><FileText size={17} />Ver comprovante</button>
-                {eligible && confirmId !== order.id && <button type="button" className="button button--primary" disabled={delivery.isPending || orders.isFetching} onClick={() => { delivery.reset(); setConfirmVersion(order.atualizadoEm); setConfirmId(order.id) }}><PackageCheck size={18} />Aprovar entrega</button>}
+                {eligible && confirmId !== order.id && <button type="button" className="button button--primary" disabled={delivery.isPending || resetTest.isPending || orders.isFetching} onClick={() => { delivery.reset(); setConfirmVersion(order.atualizadoEm); setConfirmId(order.id) }}><PackageCheck size={18} />Aprovar entrega</button>}
                 {delivered && <p className="kit-delivery-done"><CheckCircle2 size={18} />Entregue em {formatDateTime(order.kitEntregueEm!)}</p>}
               </div>
               {!delivered && order.status !== 'APROVADO' && <p className="form-error">Entrega bloqueada: pagamento {order.status.toLowerCase()}.</p>}
               {eligible && confirmId === order.id && <section className="kit-delivery-confirm" aria-label="Confirmar entrega">
                 <h3>Confirmar entrega para {order.nome}?</h3><p>{order.nomeEvento} · {order.lote} · Camisa {formatShirtSize(order)}. Confirme após entregar o kit ao participante.</p>
-                <div className="kit-delivery-actions"><button type="button" className="button button--primary" disabled={delivery.isPending || orders.isFetching || (!order.somenteTeste && (!confirmVersion || confirmVersion !== order.atualizadoEm))} onClick={() => delivery.mutate(kitDeliveryPayload(order, confirmVersion))}>{delivery.isPending ? 'Registrando...' : 'Confirmar entrega'}</button><button type="button" className="button button--secondary" disabled={delivery.isPending} onClick={() => setConfirmId(null)}>Cancelar</button></div>
+                <div className="kit-delivery-actions"><button type="button" className="button button--primary" disabled={delivery.isPending || resetTest.isPending || orders.isFetching || (!order.somenteTeste && (!confirmVersion || confirmVersion !== order.atualizadoEm))} onClick={() => delivery.mutate(kitDeliveryPayload(order, confirmVersion))}>{delivery.isPending ? 'Registrando...' : 'Confirmar entrega'}</button><button type="button" className="button button--secondary" disabled={delivery.isPending} onClick={() => setConfirmId(null)}>Cancelar</button></div>
                 {!order.somenteTeste && !order.atualizadoEm && <p className="form-error">Atualize a API para confirmar a entrega com conferência do titular.</p>}
                 {confirmVersion && confirmVersion !== order.atualizadoEm && <p className="form-error">Os dados foram alterados. Cancele e confira o titular novamente.</p>}
               </section>}

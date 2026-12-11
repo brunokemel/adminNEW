@@ -13,6 +13,9 @@ export interface EventLotOption {
 
 export interface AdminEvent {
   nomeEvento: string
+  cpfsTeste?: string[]
+  origemTeste?: string
+  contagemStatusTeste?: Record<string, number>
   somentePainel?: boolean
   copiaTesteEm?: string
   totalParticipantesTeste?: number
